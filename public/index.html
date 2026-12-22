@@ -665,6 +665,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
     <a class="btn sm" id="mComp-mailto" href="#">Mail app</a>
     <button class="btn primary sm" type="button" id="mComp-send" onclick="openSendReview()" disabled>Review &amp; send</button>
     <button class="btn sm" type="button" id="drawer-resolve" onclick="drawerResolve()" hidden>Resolve</button>
+    <button class="btn sm crit" type="button" id="drawer-delete-complaint" onclick="deleteComplaint()" hidden>Delete</button>
     <button class="btn sm" type="button" onclick="closeComplaintDrawer()">Close</button>
   </footer>
 </aside>
@@ -868,6 +869,19 @@ async function drawerResolve(){
     closeComplaintDrawer();
     await refresh();
   }catch(e){toast("Could not resolve: "+e.message,"err");}
+}
+async function deleteComplaint(id){
+  if(!isAdmin()){toast("Only admins can delete complaints","err");return;}
+  const cid=id||state.complaintId;
+  if(!cid)return;
+  const cmp=state.complaints.find(x=>x.id===cid);
+  if(!confirm(`Delete complaint ${cmp?.ticket||""}? Mail trail for this ticket will be removed. This cannot be undone.`))return;
+  try{
+    await api("/api/complaints/"+cid,{method:"DELETE"});
+    toast("Complaint deleted","ok");
+    if(state.complaintId===cid)closeComplaintDrawer();
+    await refresh();
+  }catch(e){toast("Could not delete: "+e.message,"err");}
 }
 
 async function api(path,opts={}){
@@ -1516,6 +1530,7 @@ function rowHTML(c){
     <td style="white-space:nowrap;text-align:right">
       <button class="btn sm ghost" onclick="event.stopPropagation();openComplaint('${esc(c.id)}')">Open</button>
       ${canWrite()&&!resolved?`<button class="btn sm okline" onclick="event.stopPropagation();resolveComplaint('${esc(c.id)}')">Resolve</button>`:""}
+      ${isAdmin()?`<button class="btn sm crit ghost" onclick="event.stopPropagation();deleteComplaint('${esc(c.id)}')">Delete</button>`:""}
     </td>
   </tr>`;
 }
@@ -1819,6 +1834,8 @@ async function openComplaint(id){
   if(composeWrap){composeWrap.hidden=!showMail;composeWrap.open=showMail;}
   const resBtn=$("drawer-resolve");
   if(resBtn){resBtn.hidden=!canWrite()||cmp.status!=="open";}
+  const delBtn=$("drawer-delete-complaint");
+  if(delBtn)delBtn.hidden=!isAdmin();
   await loadComplaintMailDefaults(id);
   if(cmp.mailCc)mergeCcInput(parseCcInput(cmp.mailCc));
   mergeEscalationIntoCcField(c,a,cmp);

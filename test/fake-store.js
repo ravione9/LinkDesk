@@ -150,6 +150,10 @@ function makeStore() {
     async openComplaintsForCircuit(circuitId) {
       return clone(db.complaints.filter((c) => c.circuitId === circuitId && c.status === 'open'));
     },
+    async deleteComplaint(id) {
+      db.complaints = db.complaints.filter((c) => c.id !== id);
+      db.messages = db.messages.filter((m) => m.complaintId !== id);
+    },
 
     async listMessages(complaintId) { return clone(db.messages.filter((m) => m.complaintId === complaintId)); },
     async upsertMessages(complaintId, messages) {

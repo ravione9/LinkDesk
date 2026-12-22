@@ -257,6 +257,9 @@ const store = {
   async openComplaintsForCircuit(circuitId) {
     return (await query('SELECT * FROM complaints WHERE circuitId = ? AND status = ?', [circuitId, 'open'])).map(mapComplaint);
   },
+  async deleteComplaint(id) {
+    await query('DELETE FROM complaints WHERE id = ?', [id]);
+  },
   // mail trail
   async listMessages(complaintId) {
     return (await query('SELECT * FROM complaint_messages WHERE complaintId = ? ORDER BY sentAt', [complaintId])).map(mapMessage);

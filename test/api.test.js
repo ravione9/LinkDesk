@@ -425,6 +425,24 @@ test('complaints: resolving the last open complaint clears the down state', asyn
   assert.equal(after.downSince, null);
 });
 
+test('complaints: admin can delete complaint and clears link down when last open', async () => {
+  const { app, store } = await setup();
+  const admin = await login(app, 'admin@test.com');
+  const op = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, admin);
+  const { res } = await call(app, 'POST', '/api/complaints', { session: op, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const id = res.body.complaint.id;
+  const forbidden = await call(app, 'DELETE', `/api/complaints/${id}`, { session: op });
+  assert.equal(forbidden.res.statusCode, 403);
+  const del = await call(app, 'DELETE', `/api/complaints/${id}`, { session: admin });
+  assert.equal(del.res.statusCode, 200);
+  assert.equal(await store.getComplaint(id), null);
+  const list = await call(app, 'GET', '/api/complaints', { session: admin });
+  assert.equal(list.res.body.complaints.find((c) => c.id === id), undefined);
+  const after = await store.getCircuit(circuit.id);
+  assert.equal(after.downSince, null);
+});
+
 test('circuits: restore resolves all open complaints for the link', async () => {
   const { app, store } = await setup();
   const session = await login(app, 'admin@test.com');

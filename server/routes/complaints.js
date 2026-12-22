@@ -109,7 +109,17 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
   });
 
   app.delete('/api/complaints/:id', requireUser, requireRole('admin'), async (req, res) => {
-    await store.updateComplaint(req.params.id, { status: 'resolved', resolvedAt: new Date() });
+    const existing = await store.getComplaint(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Complaint not found' });
+    await store.deleteComplaint(req.params.id);
+    if (existing.status === 'open' && existing.circuitId) {
+      const open = await store.openComplaintsForCircuit(existing.circuitId);
+      if (!open.length) await store.updateCircuit(existing.circuitId, { downSince: null });
+    }
+    if (existing.status === 'open' && existing.vendorAssetId) {
+      const open = await store.openComplaintsForVendorAsset(existing.vendorAssetId);
+      if (!open.length) await store.updateVendorAsset(existing.vendorAssetId, { downSince: null });
+    }
     res.json({ ok: true });
   });
 };
