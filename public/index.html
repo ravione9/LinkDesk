@@ -771,7 +771,13 @@ function mailBadge(c){
 
 function toast(msg,tone){const t=document.createElement("div");t.className="toast"+(tone?" "+tone:"");t.textContent=msg;$("toast").appendChild(t);setTimeout(()=>t.remove(),4500);}
 function openModal(id){$(id).hidden=false;const f=$(id).querySelector("input,textarea,select,button");if(f)f.focus();}
-function closeModal(id){$(id).hidden=true;$(id).querySelectorAll(".gmresult,.err").forEach(e=>e.remove());}
+function closeModal(id){
+  $(id).hidden=true;
+  $(id).querySelectorAll(".gmresult,.err").forEach(e=>e.remove());
+  if(state.tab==="circuits"||id==="mCircuit"||id==="mVendorCo"||id==="mVendorList"){lastCircuitPaintAt=0;renderCircuits();}
+  else if(state.tab==="ill")renderIll();
+  else if(state.tab==="complaints")renderComplaints();
+}
 document.addEventListener("keydown",e=>{
   if(e.key!=="Escape")return;
   if(!$("complaintDrawer").hidden)closeComplaintDrawer();
@@ -956,6 +962,28 @@ async function logout(){await api("/api/auth/logout",{method:"POST"}).catch(()=>
 
 /* ── app shell ── */
 let pollTimer=null;
+let lastCircuitPaintAt=0;
+const POLL_MS=10000;
+/** Circuits inventory is large — avoid rebuilding the table every poll. */
+const CIRCUIT_TABLE_POLL_MS=45000;
+const MODAL_IDS=["mCircuit","mIll","mVendorCo","mVendorList","mMailReview","mHist","mIllTrace","mUsers"];
+function modalBlockingInventory(){
+  if(MODAL_IDS.some(id=>{const el=$(id);return el&&!el.hidden;}))return true;
+  const d=$("complaintDrawer");return d&&!d.hidden;
+}
+function renderActiveTab(fromPoll=false){
+  const t=state.tab;
+  if(t==="overview")renderOverview();
+  if(t==="ill"&&!(fromPoll&&modalBlockingInventory()))renderIll();
+  if(t==="complaints"&&!(fromPoll&&modalBlockingInventory()))renderComplaints();
+  if(t==="circuits"){
+    const due=!fromPoll||Date.now()-lastCircuitPaintAt>=CIRCUIT_TABLE_POLL_MS;
+    if(due&&!modalBlockingInventory()){
+      renderCircuits();
+      lastCircuitPaintAt=Date.now();
+    }
+  }
+}
 async function enterApp(){
   initTheme();
   $("loginView").hidden=true;$("appView").hidden=false;
@@ -963,21 +991,28 @@ async function enterApp(){
   $("userRole").textContent=state.user.role;
   $("userAvatar").textContent=userInitials(state.user);
   $("settingsBtn").hidden=!isAdmin();$("usersBtn").hidden=!isAdmin();
-  setTab(state.tab||loadSavedTab());
+  setTab(state.tab||loadSavedTab(),{skipPaint:true});
   await refresh();
   $("loading").hidden=true;
-  if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden)refresh().catch(()=>{});},10000);
+  if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden)refresh({fromPoll:true}).catch(()=>{});},POLL_MS);
 }
-async function refresh(){
+async function refresh(opts={}){
   const data=await api("/api/bootstrap");
   state.user=data.user;state.circuits=data.circuits;state.vendors=data.vendors||[];state.vendorAssets=data.vendorAssets||[];state.illLinks=data.illLinks||[];
   state.complaints=data.complaints;state.mail=data.mail||{};state.gmail=data.gmail;
   state.ops=data.ops||state.ops;state.analytics=data.analytics||null;
   state.lastRefresh=new Date();
-  renderAll();
+  renderHeaderStatus();
+  renderAdminBanner();
+  renderActiveTab(!!opts.fromPoll);
 }
-function renderAll(){renderHeaderStatus();renderAdminBanner();renderOverview();renderCircuits();renderIll();renderComplaints();}
-function setTab(t){
+function renderAll(){
+  renderHeaderStatus();
+  renderAdminBanner();
+  lastCircuitPaintAt=0;
+  renderActiveTab(false);
+}
+function setTab(t,opts={}){
   if(!VALID_TABS.has(t))t="overview";
   state.tab=t;
   saveTab(t);
@@ -1000,6 +1035,7 @@ function setTab(t){
   const cln=$("circuitCleanupBtn");if(cln)cln.hidden=!onCircuits||!canWrite();
   const illImp=$("illImportBtn");if(illImp)illImp.hidden=!onIll||!canWrite();
   const vListAdd=$("vendorListAdd");if(vListAdd)vListAdd.hidden=!canWrite();
+  if(!opts.skipPaint)renderActiveTab(false);
 }
 function setCircuitFormTab(t){
   document.querySelectorAll("#circuitFormTabs [data-ct]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.ct===t)));
@@ -1121,6 +1157,7 @@ function circuitFiltered(){
 }
 function renderCircuits(){
   const body=$("circuitsBody");
+  const prevScroll=body?.querySelector(".tablewrap")?.scrollTop??0;
   const list=circuitFiltered();
   const total=inventoryItems().length;
   const cm=$("circuitMeta");
@@ -1162,6 +1199,9 @@ function renderCircuits(){
       </select>
     </label>
   </div>`;
+  const tw=body.querySelector(".tablewrap");
+  if(tw&&prevScroll)tw.scrollTop=prevScroll;
+  if(cm&&state.lastRefresh)cm.textContent+=` · updated ${fmtT(state.lastRefresh.toISOString())}`;
 }
 function illIsDown(l){return l.lastPingOk===false;}
 function illFiltered(){
