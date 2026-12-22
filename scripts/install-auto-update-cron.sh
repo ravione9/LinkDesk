@@ -7,8 +7,13 @@ SCHEDULE="${LINKDESK_AUTO_UPDATE_CRON:-0 */6 * * *}"
 SCRIPT="$INSTALL_DIR/scripts/auto-update.sh"
 LOG_FILE="${LINKDESK_AUTO_UPDATE_LOG:-/var/log/linkdesk-auto-update.log}"
 
+if [[ "$(id -un)" == "root" ]]; then
+  _own="${LINKDESK_DEPLOY_USER:-$(stat -c '%U' "$INSTALL_DIR" 2>/dev/null)}"
+  [[ -z "$_own" || "$_own" == "root" ]] && _own="${SUDO_USER:-lenskart}"
+  chown -R "$_own:$(id -gn "$_own" 2>/dev/null || echo "$_own")" "$INSTALL_DIR" 2>/dev/null || true
+fi
 if [[ ! -x "$SCRIPT" ]]; then
-  chmod +x "$SCRIPT"
+  chmod +x "$INSTALL_DIR/scripts/"*.sh 2>/dev/null || chmod +x "$SCRIPT"
 fi
 
 RUN_AS="${LINKDESK_AUTO_UPDATE_USER:-}"

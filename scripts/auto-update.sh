@@ -14,7 +14,14 @@ if [[ ! -d "$INSTALL_DIR/.git" ]]; then
 fi
 
 REPO_OWNER="$(stat -c '%U' "$INSTALL_DIR" 2>/dev/null || echo "")"
-if [[ "$(id -un)" == "root" && -n "$REPO_OWNER" && "$REPO_OWNER" != "root" ]]; then
+if [[ -z "$REPO_OWNER" || "$REPO_OWNER" == "root" ]]; then
+  REPO_OWNER="${LINKDESK_DEPLOY_USER:-lenskart}"
+fi
+if [[ "$(id -un)" == "root" && "$REPO_OWNER" != "root" ]]; then
+  if [[ ! -w "$INSTALL_DIR/.git/FETCH_HEAD" ]] 2>/dev/null || \
+     [[ "$(stat -c '%U' "$INSTALL_DIR/.git" 2>/dev/null)" == "root" ]]; then
+    chown -R "$REPO_OWNER:$(id -gn "$REPO_OWNER" 2>/dev/null || echo "$REPO_OWNER")" "$INSTALL_DIR"
+  fi
   exec sudo -u "$REPO_OWNER" -H \
     LINKDESK_DIR="$INSTALL_DIR" \
     LINKDESK_BRANCH="$BRANCH" \

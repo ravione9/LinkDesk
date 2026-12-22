@@ -87,9 +87,12 @@ Cron runs as the **repo owner** (e.g. `lenskart`), not root. That user must be i
 
 Custom schedule: `LINKDESK_AUTO_UPDATE_CRON='*/15 * * * *' sudo bash scripts/install-auto-update-cron.sh`
 
-If `git pull` fails with *local changes would be overwritten* on the server:
+If `git pull` / `reset` fails with *Permission denied* on the server (often after `sudo chmod`):
 
 ```bash
+sudo chown -R lenskart:lenskart /opt/LinkDesk
+# or
+sudo LINKDESK_DIR=/opt/LinkDesk bash scripts/fix-repo-permissions.sh
 sudo LINKDESK_DIR=/opt/LinkDesk bash scripts/server-sync-main.sh
 ```
 
