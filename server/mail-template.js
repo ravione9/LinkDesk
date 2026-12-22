@@ -84,10 +84,14 @@ function effectiveSupport(asset, vendor) {
   return (asset?.supportEmail || vendor?.supportEmail || '').split(/[,;\s]+/).filter(Boolean);
 }
 
-function shouldSuggestReply(complaint) {
+function initialMailAlreadySent(complaint) {
   const st = complaint?.mailStatus || 'none';
   if (st === 'awaiting_isp' || st === 'isp_replied') return true;
   return String(complaint?.mailActivity || '').includes('Sent via SMTP');
+}
+
+function shouldSuggestReply(complaint) {
+  return initialMailAlreadySent(complaint);
 }
 
 function replySubject(subject) {
@@ -141,7 +145,6 @@ function mailFor(complaint, circuit, {
     ['Issue type', tpl.label],
     [tpl.timeLabel, raised],
     ['Our ticket ref', complaint.ticket],
-    track ? ['LinkDesk track ID', track] : null,
     complaint.notes ? ['Note', complaint.notes] : null
   ].filter(Boolean);
   const acct = complaint.accountId ? `, A/c ${complaint.accountId}` : '';
@@ -202,6 +205,6 @@ function initialMailCcForLink({ circuit, vendorAsset, vendor, defaultCc = [] }) 
 
 module.exports = {
   mailFor, listTemplates, resolveTemplateKey, TEMPLATES,
-  shouldSuggestReply, replySubject, followUpBody,
+  initialMailAlreadySent, shouldSuggestReply, replySubject, followUpBody,
   buildComplaintCcList, initialMailCcForLink
 };

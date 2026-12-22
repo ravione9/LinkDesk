@@ -1,4 +1,6 @@
-const { mailFor, listTemplates, resolveTemplateKey, buildComplaintCcList } = require('../mail-template');
+const {
+  mailFor, listTemplates, resolveTemplateKey, buildComplaintCcList, initialMailAlreadySent
+} = require('../mail-template');
 const smtp = require('../smtp');
 const settings = require('../settings');
 const gmailApi = require('../gmail');
@@ -40,9 +42,15 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const defaultCc = await settings.getDefaultCcList(store);
     const templateKey = resolveTemplateKey(complaint.issueType, req.query.template);
     const sender = { name: req.user?.name || '', email: req.user?.email || '' };
-    const replyMode = req.query.reply === '0' ? false : (req.query.reply === '1' ? true : undefined);
+    let replyMode = req.query.reply === '0' ? false : (req.query.reply === '1' ? true : undefined);
+    if (initialMailAlreadySent(complaint)) {
+      if (req.query.reply === '0') {
+        return res.status(400).json({ error: 'Initial ISP report was already sent. Use follow-up in the same thread (Re: subject).' });
+      }
+      replyMode = true;
+    }
     const defaults = mailFor(complaint, circuit, { defaultCc, templateKey, vendorAsset, vendor, sender, replyMode });
-    res.json(defaults);
+    res.json({ ...defaults, composePhase: initialMailAlreadySent(complaint) ? 'followup' : 'initial' });
   });
 
   app.post('/api/mail/send', requireUser, canWrite, async (req, res) => {
@@ -54,7 +62,9 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const defaultCc = await settings.getDefaultCcList(store);
     const sender = { name: req.user?.name || '', email: req.user?.email || '' };
     const templateKey = resolveTemplateKey(complaint.issueType, req.body?.templateKey);
-    const replyMode = req.body?.replyMode === false ? false : (req.body?.replyMode === true ? true : undefined);
+    let replyMode = req.body?.replyMode === false ? false : (req.body?.replyMode === true ? true : undefined);
+    const alreadySent = initialMailAlreadySent(complaint);
+    if (alreadySent) replyMode = true;
     const defaults = mailFor(complaint, circuit, { defaultCc, templateKey, vendorAsset, vendor, sender, replyMode });
     const to = req.body?.to ? parseEmails(req.body.to) : defaults.to;
     const contact = vendorAsset || circuit || {};
@@ -64,8 +74,15 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       parseEmails(req.body?.cc),
       parseEmails(complaint.mailCc)
     ]);
-    const subject = String(req.body?.subject || defaults.subject).trim();
-    const body = String(req.body?.body ?? defaults.body);
+    let subject = String(req.body?.subject || defaults.subject).trim();
+    let body = String(req.body?.body ?? defaults.body);
+    if (alreadySent) {
+      subject = defaults.subject;
+      if (!/^re:\s/i.test(subject)) subject = defaults.subject;
+      const custom = String(req.body?.body ?? '').trim();
+      const looksInitial = /Our ticket ref:|LinkDesk-Track-ID:/i.test(custom);
+      body = looksInitial ? defaults.body : (custom || defaults.body);
+    }
     if (!subject) return res.status(400).json({ error: 'Subject is required' });
     if (!to.length) return res.status(400).json({ error: 'At least one To address is required' });
 
@@ -103,7 +120,9 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const defaultCc = await settings.getDefaultCcList(store);
     const sender = { name: req.user?.name || '', email: req.user?.email || '' };
     const templateKey = resolveTemplateKey(complaint.issueType, req.body?.templateKey);
-    const replyMode = req.body?.replyMode === false ? false : (req.body?.replyMode === true ? true : undefined);
+    let replyMode = req.body?.replyMode === false ? false : (req.body?.replyMode === true ? true : undefined);
+    const alreadySent = initialMailAlreadySent(complaint);
+    if (alreadySent) replyMode = true;
     const defaults = mailFor(complaint, circuit, { defaultCc, templateKey, vendorAsset, vendor, sender, replyMode });
     const to = req.body?.to ? parseEmails(req.body.to) : defaults.to;
     const contact = vendorAsset || circuit || {};
@@ -113,8 +132,14 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       parseEmails(req.body?.cc),
       parseEmails(complaint.mailCc)
     ]);
-    const subject = String(req.body?.subject || defaults.subject).trim();
-    const body = String(req.body?.body ?? defaults.body);
+    let subject = String(req.body?.subject || defaults.subject).trim();
+    let body = String(req.body?.body ?? defaults.body);
+    if (alreadySent) {
+      subject = defaults.subject;
+      const custom = String(req.body?.body ?? '').trim();
+      const looksInitial = /Our ticket ref:|LinkDesk-Track-ID:/i.test(custom);
+      body = looksInitial ? defaults.body : (custom || defaults.body);
+    }
     if (!subject) return res.status(400).json({ error: 'Subject is required' });
     if (!to.length) return res.status(400).json({ error: 'At least one To address is required' });
 

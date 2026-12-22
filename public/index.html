@@ -635,6 +635,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <div id="mComp-mailBlock" style="margin-top:10px">
         <div class="tmpl-panel" id="mComp-tmplPanel">
           <div class="trail-h" style="margin-bottom:0"><h3 style="font-size:12px;margin:0">Template review</h3></div>
+          <p class="hint" id="mComp-followupBanner" hidden style="margin:0 0 8px;padding:8px 10px;background:color-mix(in srgb,var(--warn) 12%,var(--surface));border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line))"></p>
           <div class="tmpl-chips" id="mComp-tmplChips" role="group" aria-label="Email templates"></div>
           <div class="tmpl-preview" id="mComp-tmplPreview" aria-live="polite"></div>
           <p class="hint" id="mComp-replyHint" hidden style="margin:6px 0 0">Follow-up mode — subject starts with Re: and keeps the ticket ref so the ISP sees the same thread.</p>
@@ -1774,9 +1775,16 @@ function updateSendButtonState(){
   btn.disabled=!can;
   if(!canWrite())btn.title="Read-only user";
   else if(!mailOutboundReady())btn.title="Configure SMTP or connect Gmail in Settings";
-  else if(state.mail?.smtpConfigured)btn.title="Review recipients then send via SMTP";
-  else btn.title="Creates a Gmail draft for you to send";
-  btn.textContent=state.mail?.smtpConfigured?"Review & send":"Review & Gmail draft";
+  const cmp=state.complaints.find(x=>x.id===state.complaintId);
+  const follow=mailComposePhase(cmp)==="followup";
+  if(follow&&can){
+    btn.title="Follow-up in the same thread — do not resend the full incident mail";
+    btn.textContent=state.mail?.smtpConfigured?"Send follow-up":"Follow-up Gmail draft";
+  }else{
+    if(state.mail?.smtpConfigured)btn.title="Review recipients then send via SMTP";
+    else btn.title="Creates a Gmail draft for you to send";
+    btn.textContent=state.mail?.smtpConfigured?"Review & send":"Review & Gmail draft";
+  }
 }
 function updateReviewConfirmState(){
   const ok=$("mReview-reviewed")?.checked;
@@ -1800,8 +1808,44 @@ function syncMailtoLink(){
   if(!a)return;
   a.href="mailto:"+encodeURIComponent(e.to.join(","))+(e.cc.length?"?cc="+encodeURIComponent(e.cc.join(","))+"&":"?")+"subject="+encodeURIComponent(e.subject)+"&body="+encodeURIComponent(e.body);
 }
+function mailComposePhase(cmp){
+  if(!cmp)return "initial";
+  if(cmp.mailStatus==="none"&&!String(cmp.mailActivity||"").includes("Sent via SMTP"))return "initial";
+  return "followup";
+}
+function applyMailComposeLock(cmp,phase){
+  const p=phase||mailComposePhase(cmp);
+  const banner=$("mComp-followupBanner");
+  const chips=$("mComp-tmplChips");
+  const panel=$("mComp-tmplPanel");
+  const sendBtn=$("mComp-send");
+  if(p==="followup"){
+    if(banner){
+      banner.hidden=false;
+      banner.textContent=cmp?.mailStatus==="isp_replied"
+        ?"ISP has replied — use the mail history below, resolve when the link is up, or send a short follow-up in the same Gmail/Outlook thread (Re: subject). Do not resend the full incident template."
+        :"Initial report already sent — only follow-up mail is allowed. Keep Re: in the subject; use the short message below (not the full incident template).";
+    }
+    if(chips)chips.querySelectorAll("button").forEach(b=>{b.disabled=true;});
+    if(panel){
+      const sum=panel.querySelector("summary");
+      if(sum&&!sum.dataset.followLabel)sum.dataset.followLabel=sum.textContent;
+      if(sum)sum.textContent="Follow-up to ISP";
+    }
+    if(sendBtn&&mailOutboundReady())sendBtn.textContent=state.mail?.smtpConfigured?"Send follow-up":"Follow-up Gmail draft";
+  }else{
+    if(banner)banner.hidden=true;
+    if(chips)chips.querySelectorAll("button").forEach(b=>{b.disabled=false;});
+    if(panel){
+      const sum=panel.querySelector("summary");
+      if(sum?.dataset.followLabel){sum.textContent=sum.dataset.followLabel;delete sum.dataset.followLabel;}
+    }
+  }
+}
 async function selectMailTemplate(key){
   if(!state.complaintId)return;
+  const cmp=state.complaints.find(x=>x.id===state.complaintId);
+  if(mailComposePhase(cmp)==="followup"){toast("Initial report already sent — follow-up only (same thread).","err");return;}
   state.mailReviewed=false;
   const chk=$("mComp-reviewed");if(chk)chk.checked=false;
   try{
@@ -1820,9 +1864,13 @@ async function selectMailTemplate(key){
   }catch(e){toast("Could not load template: "+e.message,"err");}
 }
 async function loadComplaintMailDefaults(id){
+  const cmp=state.complaints.find(x=>x.id===id);
+  const phase=mailComposePhase(cmp);
+  const q=phase==="followup"?"?reply=1":"";
   try{
-    const defaults=await api("/api/mail/defaults/"+id);
+    const defaults=await api("/api/mail/defaults/"+id+q);
     applyMailDefaults(defaults);
+    applyMailComposeLock(cmp,defaults.composePhase||phase);
   }catch{
     const cmp=state.complaints.find(x=>x.id===id);
     const c=cmp?state.circuits.find(x=>x.id===cmp.circuitId):null;
@@ -2261,7 +2309,12 @@ async function confirmSendComplaintMail(){
       :"✓ Gmail draft created — open Gmail Drafts and press Send. Cc preserved.";
     const area=$("mComp-result");area.innerHTML="";area.appendChild(box);
     if(via==="gmail_draft"&&r.openUrl)window.open(r.openUrl,"_blank");
-    toast(via==="smtp"?"Email sent":"Gmail draft ready","ok");await refresh();
+    toast(via==="smtp"?"Email sent":"Gmail draft ready","ok");
+    await refresh();
+    const cmp2=state.complaints.find(x=>x.id===state.complaintId);
+    await loadComplaintMailDefaults(state.complaintId);
+    applyMailComposeLock(cmp2);
+    loadTrail(state.complaintId);
   }catch(err){
     toast(err.message,"err");
   }finally{btn.disabled=false;btn.textContent=prev;updateReviewConfirmState();updateSendButtonState();}

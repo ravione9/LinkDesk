@@ -161,13 +161,26 @@ function makeRes() {
 }
 
 async function call(app, method, path, { body, session } = {}) {
-  const req = { method, path, body: body || {}, session: session || {}, params: {}, query: {}, headers: {} };
+  let pathOnly = path;
+  const qIdx = path.indexOf('?');
+  const query = {};
+  if (qIdx >= 0) {
+    pathOnly = path.slice(0, qIdx);
+    for (const part of path.slice(qIdx + 1).split('&')) {
+      if (!part) continue;
+      const eq = part.indexOf('=');
+      const k = eq >= 0 ? part.slice(0, eq) : part;
+      const v = eq >= 0 ? part.slice(eq + 1) : '';
+      query[decodeURIComponent(k)] = decodeURIComponent(v);
+    }
+  }
+  const req = { method, path: pathOnly, body: body || {}, session: session || {}, params: {}, query, headers: {} };
   for (const r of app.routes.filter((x) => x.method === 'USE' && x.path === '*' && x.handlers[0].length !== 4)) {
     let nextCalled = false;
     await r.handlers[0](req, makeRes(), () => { nextCalled = true; });
     if (!nextCalled) return { req, res: { statusCode: 200, body: null } };
   }
-  const found = findRoute(app, method, path);
+  const found = findRoute(app, method, pathOnly);
   if (!found) throw new Error(`No route for ${method} ${path}`);
   req.params = found.params;
   const res = makeRes();
@@ -670,7 +683,9 @@ test('mail: sends complaint via SMTP with ticket in subject', async () => {
   assert.equal(sent.res.statusCode, 200);
   assert.match(lastSmtpMail.subject, new RegExp(res.body.complaint.ticket));
   assert.match(lastSmtpMail.subject, /LD-[a-f0-9]{8}/);
-  assert.match(lastSmtpMail.text || lastSmtpMail.body || '', /LinkDesk-Track-ID/);
+  const mailText = lastSmtpMail.text || lastSmtpMail.body || '';
+  assert.match(mailText, /LinkDesk-Track-ID/);
+  assert.equal((mailText.match(/LinkDesk-Track-ID/g) || []).length, 1);
   assert.match(lastSmtpMail.to, /care@airtel\.example/);
   assert.match(lastSmtpMail.from, /admin@test\.com/);
   const updated = await store.getComplaint(res.body.complaint.id);
@@ -766,6 +781,22 @@ test('settings: TLS save reloads HTTP listeners when server is bound', async () 
   assert.ok(Array.isArray(patched.res.body.listenersReloaded));
   assert.ok(patched.res.body.listenersReloaded.includes('http'));
   await listen.closeAllServers();
+});
+
+test('mail: cannot reload full template after initial SMTP send', async () => {
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const cid = res.body.complaint.id;
+  await call(app, 'POST', '/api/mail/send', { session, body: { complaintId: cid } });
+  const blocked = await call(app, 'GET', `/api/mail/defaults/${cid}?reply=0`, { session });
+  assert.equal(blocked.res.statusCode, 400);
+  const ok = await call(app, 'GET', `/api/mail/defaults/${cid}`, { session });
+  assert.equal(ok.res.body.composePhase, 'followup');
+  assert.equal(ok.res.body.isReply, true);
+  assert.ok(!/Our ticket ref:/.test(ok.res.body.body));
 });
 
 test('mail: follow-up defaults after ISP replied use Re: and operator signature', async () => {
