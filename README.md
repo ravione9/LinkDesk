@@ -107,6 +107,16 @@ optional email domain restriction in setup or **Integrations**.
 
 Local username/password login always works alongside SSO when SSO is configured.
 
+## Bulk inventory import (store internet PDF / CSV)
+
+Sample converted files are in [`data/`](data/README.md) (`internet_data_22-12-26_linkdesk_import.csv`, ~6k rows).
+
+In the app: **Link inventory** → **Import CSV**. Upsert matches `site` + `isp` + `account_id`.
+
+PDF columns map as: **STORE CODE** → `site`, **SUBCATEGORY** → `link_type`, **supplier** → `isp`, **account** → `account_id`. You can also use headers `subcategory`, `store_code`, `internet_supplier`, `account_no`.
+
+Regenerate from PDF: `python scripts/pdf-internet-inventory-to-csv.py your.pdf data/out.csv` (requires `pypdf`).
+
 ## Tests
 
 `npm test` — no MySQL or network required.

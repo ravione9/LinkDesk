@@ -344,6 +344,17 @@ test('circuits: site fields and CSV import upsert', async () => {
   const row = list.res.body.circuits.find((c) => c.accountId === 'A1');
   assert.equal(row.smName, 'Ravi K');
   assert.match(row.address, /Phase 2/);
+  const lenskart = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      rows: [{ subcategory: 'Broadband', store_code: 'LKST99', internet_supplier: 'AIRTEL', account_no: '12345' }]
+    }
+  });
+  assert.equal(lenskart.res.statusCode, 200);
+  const lk = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.find((c) => c.site === 'LKST99');
+  assert.equal(lk.isp, 'AIRTEL');
+  assert.equal(lk.linkType, 'Broadband');
 });
 
 test('complaints: raising Link down creates ticket and marks circuit down', async () => {

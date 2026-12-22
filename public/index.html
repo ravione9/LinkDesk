@@ -1985,7 +1985,6 @@ async function openSettings(tab){
       <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationOidc()">Save SSO</button></div>
     </div>
     <div class="setpane" id="setPane-tls" hidden>
-      <p class="hint">${esc(s.tls?.restartNote||"Restart the app after changing listeners or ports.")} Map Docker/host firewall to both ports. Paste full PEM text (including BEGIN/END lines) — stored in the database, not .env.</p>
       <div class="fgrid" style="margin-top:10px">
         <div class="field wide"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="int-t-http" ${s.tls?.httpEnabled!==false?"checked":""}> Enable HTTP</label></div>
         <div class="field"><label>HTTP port</label><input id="int-t-http-port" type="number" min="1" max="65535" value="${esc(String(s.tls?.httpPort||3015))}"></div>
@@ -2201,10 +2200,11 @@ function exportComplaintsCSV(){
   downloadCsv(rows,"linkdesk-complaints-"+new Date().toISOString().slice(0,10)+".csv");
 }
 function downloadCircuitCsvTemplate(){
-  const isp=["Store Mumbai Bandra","123 Main Road Mumbai","store.mumbai@company.com","Priya Sharma","919876543210","Airtel","AC-10001","Fiber","Business 300","300","49.36.1.10","4500","2026-12-31","care@isp.com","1800-123-456","nodal@isp.com","Router rack 2","","","","","","","",""];
+  const isp=["LKST1000","","","","","AIRTEL","7949232469","Broadband","","","","","","","","","","","","","","","",""];
+  const sim=["LKST1000","","","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","",""];
   const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","Managed FW","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421"];
-  downloadCsv([CIRCUIT_CSV_HEADERS,isp,vendor],"linkdesk-inventory-template.csv");
-  toast("Template downloaded — ISP rows leave vendor_name blank; vendor rows fill vendor_name","ok");
+  downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim,vendor],"linkdesk-inventory-template.csv");
+  toast("Template downloaded — store code in site; link_type = Subcategory (Broadband, SIM, SDWAN…); vendor rows use vendor_name","ok");
 }
 function exportCircuitsCSV(){
   const rows=[CIRCUIT_CSV_HEADERS];
