@@ -391,6 +391,45 @@ test('circuits: site fields and CSV import upsert', async () => {
   });
   assert.equal(sdwan.res.statusCode, 200);
   assert.equal(sdwan.res.body.vendorCreated + sdwan.res.body.vendorUpdated, 1);
+  const dup = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      cleanupEmailIsp: true,
+      csvColumns: ['site', 'address', 'site_email', 'isp', 'link_type', 'plan', 'support_email', 'vendor_name', 'service_category', 'service_label', 'vendor_ref', 'account_id'],
+      rows: [
+        {
+          site: 'LKST1013',
+          isp: 'support-lenskart@orientindia.net, ganesh@orientindia.net',
+          link_type: 'SDWAN',
+          plan: 'SDWAN',
+          service_label: 'support-lenskart@orientindia.net, ganesh@orientindia.net'
+        },
+        {
+          site: 'LKST1013',
+          address: 'MOHALI PHASE 10',
+          site_email: 'phase10.mohali@fos.lenskart.in',
+          vendor_name: 'Athena',
+          service_category: 'managed_link',
+          service_label: 'DUAL LINK',
+          vendor_ref: 'DUAL LINK',
+          plan: 'SDWAN',
+          link_type: 'SDWAN',
+          support_email: 'support-lenskart@orientindia.net'
+        },
+        { site: 'LKST1013', isp: 'AIRTEL', account_id: '8655001', link_type: 'Broadband', address: '' }
+      ]
+    }
+  });
+  assert.equal(dup.res.statusCode, 200);
+  const boot = await call(app, 'GET', '/api/bootstrap', { session });
+  const athena = (boot.res.body.vendorAssets || []).filter((a) => a.site === 'LKST1013');
+  assert.equal(athena.length, 1);
+  assert.equal(athena[0].label, 'DUAL LINK');
+  assert.equal(athena[0].address, 'MOHALI PHASE 10');
+  assert.match(athena[0].supportEmail, /orientindia/);
+  const airtel = boot.res.body.circuits.find((c) => c.site === 'LKST1013' && c.isp === 'AIRTEL');
+  assert.equal(airtel.address, 'MOHALI PHASE 10');
   const support = await call(app, 'POST', '/api/circuits/import', {
     session,
     body: {
@@ -473,6 +512,28 @@ test('circuits: cleanup removes shadow rows from PDF split columns', async () =>
     .filter((c) => String(c.site).includes('4983'));
   assert.equal(left.length, 1);
   assert.match(left[0].supportEmail, /fisherstele/);
+});
+
+test('circuits: cleanup removes SD-WAN rows whose name is a support email', async () => {
+  const { app, store } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const vendor = await store.createVendor({ id: 'v-athena', name: 'Athena' });
+  await store.createVendorAsset({
+    id: 'a-real', vendorId: vendor.id, site: 'LKST1013', category: 'managed_link',
+    label: 'DUAL LINK', vendorRef: 'DUAL LINK', plan: 'SDWAN', address: 'MOHALI PHASE 10'
+  });
+  await store.createVendorAsset({
+    id: 'a-junk', vendorId: vendor.id, site: 'LKST1013', category: 'managed_link',
+    label: 'support-lenskart@orientindia.net, ganesh@orientindia.net', vendorRef: '', plan: 'SDWAN'
+  });
+  const cleaned = await call(app, 'POST', '/api/circuits/cleanup-email-isp', { session });
+  assert.equal(cleaned.res.statusCode, 200);
+  assert.equal(cleaned.res.body.vendorDupes, 1);
+  const left = await store.listVendorAssets();
+  assert.equal(left.length, 1);
+  assert.equal(left[0].label, 'DUAL LINK');
+  assert.equal(left[0].address, 'MOHALI PHASE 10');
+  assert.match(left[0].supportEmail, /orientindia/);
 });
 
 test('circuits: import clears field when CSV column is present but blank', async () => {

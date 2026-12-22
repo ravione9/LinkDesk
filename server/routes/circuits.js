@@ -110,6 +110,8 @@ async function dedupeEmptyAccountCircuits(store, byKey) {
 }
 
 const { dedupeShadowImportCircuits } = require('../circuit-shadow-dedupe');
+const { findVendorAsset, dedupeVendorEmailAssets } = require('../vendor-asset-dedupe');
+const { normSite: normSiteCode } = require('../circuit-match');
 
 module.exports = function mountCircuits(app, store, { requireUser, canWrite, requireRole }) {
   app.get('/api/circuits', requireUser, async (req, res) => {
@@ -188,7 +190,13 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
     const junk = await deleteEmailBlobCircuits(store, byKey);
     const dupes = await dedupeEmptyAccountCircuits(store, byKey);
     const shadows = await dedupeShadowImportCircuits(store, byKey);
-    res.json({ deleted: junk + dupes + shadows, junk, dupes, shadows });
+    const vendorDupes = await dedupeVendorEmailAssets(store);
+    res.json({
+      deleted: junk + dupes + shadows + vendorDupes.deleted,
+      junk, dupes, shadows,
+      vendorDupes: vendorDupes.deleted,
+      vendorFixed: vendorDupes.fixed
+    });
   });
 
   function vendorAssetKey(a) {
@@ -215,7 +223,17 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
       junkDeleted += await deleteEmailBlobCircuits(store, byKey);
       junkDeleted += await dedupeEmptyAccountCircuits(store, byKey);
       junkDeleted += await dedupeShadowImportCircuits(store, byKey);
+      const vendorDupes = await dedupeVendorEmailAssets(store);
+      junkDeleted += vendorDupes.deleted;
+      byVendorKey.clear();
+      for (const asset of await store.listVendorAssets()) byVendorKey.set(vendorAssetKey(asset), asset);
     }
+    const siteAddress = new Map();
+    const noteAddress = (site, address) => {
+      const key = normSiteCode(site).toLowerCase();
+      const value = String(address || '').trim();
+      if (key && value) siteAddress.set(key, value);
+    };
     const fieldsInFile = Array.isArray(req.body?.csvColumns) && req.body.csvColumns.length
       ? apiFieldsFromCsvHeaders(req.body.csvColumns)
       : null;
@@ -290,11 +308,15 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
             escalationEmail: row.escalationEmail ?? vendor.escalationEmail ?? '',
             notes: row.notes ?? ''
           };
-          const vkey = `${String(assetPayload.site).trim().toLowerCase()}|${vendor.id}|${String(assetPayload.vendorRef).trim().toLowerCase()}`;
-          const hit = byVendorKey.get(vkey);
+          noteAddress(assetPayload.site, assetPayload.address);
+          const hit = mode === 'upsert'
+            ? findVendorAsset([...byVendorKey.values()], vendor.id, assetPayload)
+            : byVendorKey.get(vendorAssetKey(assetPayload));
           if (hit && mode === 'upsert') {
             const { vendorName: _vn, ...rowPatch } = row;
-            await store.updateVendorAsset(hit.id, pickAssetForImport({ vendorId: vendor.id, ...rowPatch }, { fieldsInFile }));
+            byVendorKey.delete(vendorAssetKey(hit));
+            const fresh = await store.updateVendorAsset(hit.id, pickAssetForImport({ vendorId: vendor.id, ...rowPatch }, { fieldsInFile }));
+            byVendorKey.set(vendorAssetKey(fresh), fresh);
             vendorUpdated += 1;
           } else if (!hit || mode === 'create_only') {
             const asset = await store.createVendorAsset({ id: crypto.randomUUID(), ...assetPayload });
@@ -318,6 +340,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
           ? findCircuitForUpsert(data, byKey, { isJunkIspCircuit })
           : byKey.get(matchKey(data));
         if (hit && isJunkIspCircuit(hit.isp)) hit = null;
+        noteAddress(data.site, data.address);
         if (hit && mode === 'upsert') {
           byKey.delete(matchKey(hit));
           const fresh = await store.updateCircuit(hit.id, data);
@@ -332,6 +355,18 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
         }
       } catch (err) {
         errors.push({ row: i + 1, error: err.message || 'import failed' });
+      }
+    }
+    if (siteAddress.size) {
+      const circuits = await store.listCircuits();
+      for (const circuit of circuits) {
+        const address = siteAddress.get(normSiteCode(circuit.site).toLowerCase());
+        if (address && circuit.address !== address) await store.updateCircuit(circuit.id, { address });
+      }
+      const assets = await store.listVendorAssets();
+      for (const asset of assets) {
+        const address = siteAddress.get(normSiteCode(asset.site).toLowerCase());
+        if (address && asset.address !== address) await store.updateVendorAsset(asset.id, { address });
       }
     }
     res.json({

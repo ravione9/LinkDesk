@@ -34,6 +34,11 @@ HEADER_HINTS = {
     "notes": ("otherdirno", "other id", "otherid", "remarks", "notes"),
 }
 
+ADDRESS_HEADERS = {
+    "address", "siteaddress", "storeaddress", "fulladdress", "branchaddress",
+    "locationaddress", "storename",
+}
+
 
 def norm(s: str) -> str:
     return re.sub(r"\s+", " ", str(s or "").strip().lower())
@@ -53,6 +58,10 @@ def build_col_index(headers: list) -> dict[str, int]:
     idx: dict[str, int] = {}
     for i, raw in enumerate(headers):
         if raw is None:
+            continue
+        compact = norm_col(str(raw))
+        if "address" not in idx and compact in ADDRESS_HEADERS:
+            idx["address"] = i
             continue
         for field, hints in HEADER_HINTS.items():
             if field not in idx and match_col(str(raw), hints):
@@ -163,23 +172,39 @@ def main() -> None:
         site_email = cell(row, col.get("site_email"))
         escalation = cell(row, col.get("escalation_email"))
         note = cell(row, col.get("notes"))
+        address = cell(row, col.get("address"))
 
         if "sdwan" in (subcat or "").lower():
             vendor = "Athena"
             if "airtel" in (subcat + supplier).lower():
                 vendor = "Airtel SDWAN"
             sup = support or (supplier if is_email_blob(supplier) else "")
-            vkey = (site, vendor, account or subcat)
-            circuits[vkey] = {
+            label = account if account and not is_email_blob(account) else ""
+            vkey = next((k for k in circuits if k[0] == site and k[1] == vendor), None)
+            rec = circuits.pop(vkey) if vkey else {
                 "site": site,
                 "vendor_name": vendor,
                 "service_category": "managed_link",
-                "service_label": account or supplier or "SDWAN",
-                "vendor_ref": account,
                 "plan": "SDWAN",
-                "support_email": sup,
-                "support_phone": phone,
             }
+            if label:
+                rec["service_label"] = label
+                rec["vendor_ref"] = label
+            elif not rec.get("service_label"):
+                rec["service_label"] = "SDWAN"
+            if address:
+                rec["address"] = address
+            if site_email:
+                rec["site_email"] = site_email
+            if sup and not is_email_blob(rec.get("service_label", "")):
+                rec["support_email"] = sup or rec.get("support_email", "")
+            if phone:
+                rec["support_phone"] = phone
+            if escalation:
+                rec["escalation_email"] = escalation
+            if note:
+                rec["notes"] = note
+            circuits[(site, vendor, rec.get("service_label") or "SDWAN")] = rec
             continue
 
         if is_email_blob(supplier):
@@ -223,6 +248,8 @@ def main() -> None:
             rec["support_phone"] = phone
         if site_email:
             rec["site_email"] = site_email
+        if address:
+            rec["address"] = address
         if escalation:
             rec["escalation_email"] = escalation
         brand = infer_brand(isp + " " + supplier) or isp

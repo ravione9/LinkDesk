@@ -407,10 +407,12 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
     <main id="view-overview"><div id="overviewBody"></div></main>
     <main id="view-circuits" hidden>
       <div class="pagehead">
-        <div><h2>Link inventory</h2><p class="meta" id="circuitMeta">Direct ISP + vendor-managed services (one template)</p></div>
+        <div><h2>Link inventory</h2><p class="meta" id="circuitMeta">Circuits and SD-WAN stay separate rows. One address per store.</p></div>
         <div class="circuit-csv-btns" id="circuitCsvTools">
           <button class="btn sm" type="button" onclick="openVendorList()">Vendors</button>
-          <button class="btn sm" type="button" onclick="downloadCircuitCsvTemplate()">CSV template</button>
+          <button class="btn sm" type="button" onclick="downloadCircuitCsvTemplate()">Circuit template</button>
+          <button class="btn sm" type="button" onclick="downloadSdwanCsvTemplate()">SD-WAN template</button>
+          <button class="btn sm" type="button" onclick="downloadFullCsvTemplate()">Full template</button>
           <a class="btn sm" href="/import-data/internet_data_FULL_linkdesk_import.csv" download title="From Excel: ISP, account, speed, support contacts (~6k)">Full inventory CSV</a>
           <a class="btn sm" href="/import-data/internet_data_22-12-26_linkdesk_import.csv" download title="From PDF only: no support contacts">PDF inventory CSV</a>
           <button class="btn sm" type="button" onclick="exportCircuitsCSV()">Export CSV</button>
@@ -2492,12 +2494,24 @@ function exportComplaintsCSV(){
   downloadCsv(rows,"linkdesk-complaints-"+new Date().toISOString().slice(0,10)+".csv");
 }
 function downloadCircuitCsvTemplate(){
-  const isp=["LKST4543","","","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","",""];
-  const sim=["LKST1000","","","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","",""];
-  const sdwan=["LKST1013","","","","","","","","SDWAN","","","","","","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK"];
+  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","",""];
+  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","",""];
+  downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim],"linkdesk-circuit-template.csv");
+  toast("Circuit template: one row per ISP link. Put the store address in address. Leave vendor columns blank.","ok");
+}
+function downloadSdwanCsvTemplate(){
+  const dual=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK"];
+  const airtel=["LKST2001","BKC MUMBAI","bkc.mumbai@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","sdwan-noc@airtel.com","","","","Airtel SDWAN","managed_link","SINGLE LINK","1","","","","SINGLE LINK"];
+  downloadCsv([CIRCUIT_CSV_HEADERS,dual,airtel],"linkdesk-sdwan-template.csv");
+  toast("SD-WAN template: vendor_name + service_label. Support emails go in support_email, not the service name.","ok");
+}
+function downloadFullCsvTemplate(){
+  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","",""];
+  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","",""];
+  const sdwan=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK"];
   const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","Managed FW","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421"];
   downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim,sdwan,vendor],"linkdesk-inventory-template.csv");
-  toast("Template: ISP rows (Broadband/SIM); SDWAN uses vendor_name (Athena, Airtel SDWAN…) not isp","ok");
+  toast("Full template: Broadband/SIM rows use isp. SD-WAN rows use vendor_name. Address updates every link at that store.","ok");
 }
 function exportCircuitsCSV(){
   const rows=[CIRCUIT_CSV_HEADERS];
@@ -2547,6 +2561,11 @@ function parseCsvText(text){
     return row;
   });
 }
+function csvRowIsVendorInventory(row){
+  const lt=String(row.link_type||row.linkType||row.subcategory||row.SUBCATEGORY||"").toLowerCase();
+  const vn=String(row.vendor_name||row.vendor||row.msp||"").trim();
+  return !!vn||lt.includes("sdwan");
+}
 function csvRowIspLooksLikeEmails(row){
   const isp=String(row.isp||row.ISP||row.supplier||row["internet supplier name"]||"").trim();
   if(isp.includes("@"))return true;
@@ -2565,7 +2584,7 @@ function csvRowHasSupportContacts(row){
 }
 async function cleanupEmailIspCircuits(){
   if(!canWrite())return;
-  if(!confirm("Remove junk rows (ISP contains @) and duplicates (same site+ISP+type without account when another has account)?\n\nKeeps AIRTEL / ActFibernet rows with account IDs."))return;
+  if(!confirm("Remove junk rows: ISP or SD-WAN name is a support-email list, and duplicate links for the same store.\n\nKeeps the real circuit (account number) and one SD-WAN row per vendor (DUAL LINK / SINGLE LINK)."))return;
   try{
     const r=await api("/api/circuits/cleanup-email-isp",{method:"POST"});
     toast(`Removed ${r.deleted||0} row(s)`+(r.junk!=null?` (${r.junk} junk, ${r.dupes} dupes, ${r.shadows||0} shadow)`:""),"ok");
@@ -2588,10 +2607,10 @@ async function importCircuitsCsv(file){
     if(!swap){$("circuitCsvIn").value="";return;}
   }
   const supportN=rows.filter(csvRowHasSupportContacts).length;
-  const junkIspN=rows.filter(csvRowIspLooksLikeEmails).length;
-  const importRows=junkIspN?rows.filter(r=>!csvRowIspLooksLikeEmails(r)):rows;
+  const importRows=rows.filter(r=>!csvRowIspLooksLikeEmails(r)||csvRowIsVendorInventory(r));
+  const junkIspN=rows.length-importRows.length;
   if(junkIspN>0){
-    toast("Skipping "+junkIspN.toLocaleString()+" row(s) with emails in ISP column (not sent to server)","ok");
+    toast("Skipping "+junkIspN.toLocaleString()+" circuit row(s) with emails in the ISP column. SD-WAN rows are kept and the email is stored as support mail.","ok");
   }
   if(rows.length>20&&supportN===0){
     const cont=confirm(

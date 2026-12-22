@@ -9,6 +9,11 @@ const HEADER_MAP = {
   'site name': 'site',
   address: 'address',
   'site address': 'address',
+  'store address': 'address',
+  'full address': 'address',
+  'branch address': 'address',
+  'location address': 'address',
+  'store name': 'address',
   site_email: 'siteEmail',
   siteemail: 'siteEmail',
   'site email': 'siteEmail',
@@ -165,6 +170,21 @@ function sdwanVendorFromMapped(mapped) {
   return isp || 'SDWAN Vendor';
 }
 
+function peelEmailIdentity(mapped) {
+  if (isEmailBlob(mapped.serviceLabel)) {
+    mapped.supportEmail = mapped.supportEmail || mapped.serviceLabel;
+    mapped.serviceLabel = '';
+  }
+  if (isEmailBlob(mapped.vendorRef)) {
+    mapped.supportEmail = mapped.supportEmail || mapped.vendorRef;
+    mapped.vendorRef = '';
+  }
+  if (isEmailBlob(mapped.accountId)) {
+    mapped.supportEmail = mapped.supportEmail || mapped.accountId;
+    mapped.accountId = '';
+  }
+}
+
 /** CSV row → { kind: 'circuit'|'vendor', data } */
 function parseInventoryRow(row) {
   const mapped = mapRowFields(row);
@@ -185,10 +205,11 @@ function parseInventoryRow(row) {
       }
     };
   }
+  peelEmailIdentity(mapped);
   if (!mapped.vendorName && /sdwan/i.test(String(mapped.linkType || ''))) {
     mapped.vendorName = sdwanVendorFromMapped(mapped);
     if (!mapped.serviceLabel) {
-      mapped.serviceLabel = mapped.accountId || mapped.plan || mapped.linkType || 'SDWAN';
+      mapped.serviceLabel = mapped.accountId || mapped.plan || 'SDWAN';
     }
     if (!mapped.vendorRef && mapped.accountId) mapped.vendorRef = mapped.accountId;
   }
@@ -196,11 +217,13 @@ function parseInventoryRow(row) {
   if (vendorName) {
     const optional = ['address', 'siteEmail', 'smName', 'smPhone', 'deviceBrand', 'deviceModel', 'deviceSerial',
       'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes'];
+    const sdwan = /sdwan/i.test(String(mapped.linkType || mapped.plan || ''));
+    const label = mapped.serviceLabel || mapped.accountId || (sdwan ? (mapped.plan || 'SDWAN') : '');
     const data = {
       vendorName,
       site: mapped.site || '',
-      category: normalizeCategory(mapped.serviceCategory),
-      label: mapped.serviceLabel || '',
+      category: normalizeCategory(mapped.serviceCategory || (sdwan ? 'managed_link' : '')),
+      label: isEmailBlob(label) ? (mapped.plan || 'SDWAN') : label,
       quantity: mapped.linkCount != null ? mapped.linkCount : 1,
       vendorRef: mapped.vendorRef || mapped.accountId || ''
     };
