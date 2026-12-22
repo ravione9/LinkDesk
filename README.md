@@ -63,6 +63,28 @@ ssh linkdesk-server 'sudo bash /tmp/server-full-setup.sh'
 Open `http://<server-ip>:3015`, create the admin user, then **Settings** (SMTP,
 Gmail, public URL).
 
+### Auto-update from GitHub (server)
+
+After `git push` on your PC, the server can pull and rebuild on a schedule:
+
+```bash
+cd /opt/LinkDesk
+sudo chmod +x scripts/auto-update.sh scripts/install-auto-update-cron.sh
+sudo bash scripts/install-auto-update-cron.sh
+```
+
+Default: every **6 hours**, `git pull --ff-only` on `main`, then `docker compose up --build -d` only when the commit changes. Logs: `/var/log/linkdesk-auto-update.log`.
+
+One-shot update (same as manual deploy):
+
+```bash
+sudo bash scripts/deploy-opt.sh
+# or
+sudo LINKDESK_DIR=/opt/LinkDesk bash scripts/auto-update.sh
+```
+
+Custom schedule: `LINKDESK_AUTO_UPDATE_CRON='*/15 * * * *' sudo bash scripts/install-auto-update-cron.sh`
+
 ## Local development (without Docker)
 
 ```bash

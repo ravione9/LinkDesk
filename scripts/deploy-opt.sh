@@ -39,3 +39,7 @@ docker compose up --build -d
 echo ""
 echo "LinkDesk is starting. Open: http://$(hostname -I | awk '{print $1}'):${PORT:-3015}"
 echo "First visit: create the administrator account, then configure Settings."
+echo ""
+echo "Auto-update from GitHub (optional, on the server):"
+echo "  sudo bash scripts/install-auto-update-cron.sh"
+echo "  sudo LINKDESK_DIR=$INSTALL_DIR bash scripts/auto-update.sh"
