@@ -1,5 +1,6 @@
 // App configuration stored in app_settings (not .env).
 const crypto = require('crypto');
+const { validateTlsPair, certSummary, normalizePem } = require('./tls-util');
 
 let cache = null;
 
@@ -18,13 +19,14 @@ function parseJson(raw, fallback) {
 
 async function load(store) {
   if (cache) return cache;
-  const [sessionSecret, baseUrl, cookieSecure, gmailRaw, oidcRaw, smtpRaw] = await Promise.all([
+  const [sessionSecret, baseUrl, cookieSecure, gmailRaw, oidcRaw, smtpRaw, tlsRaw] = await Promise.all([
     store.getSetting('sessionSecret'),
     store.getSetting('baseUrl'),
     store.getSetting('cookieSecure'),
     store.getSetting('gmailConfig'),
     store.getSetting('oidcConfig'),
-    store.getSetting('smtpConfig')
+    store.getSetting('smtpConfig'),
+    store.getSetting('tlsConfig')
   ]);
   const opsRaw = await store.getSetting('opsConfig');
   cache = {
@@ -43,6 +45,15 @@ async function load(store) {
       clientSecret: '',
       allowedDomain: '',
       buttonLabel: 'Sign in with company SSO'
+    }),
+    tls: parseJson(tlsRaw, {
+      httpEnabled: true,
+      httpsEnabled: false,
+      httpPort: null,
+      httpsPort: null,
+      redirectHttpToHttps: false,
+      certPem: '',
+      keyPem: ''
     })
   };
   return cache;
@@ -153,6 +164,84 @@ async function saveOpsSettings(store, patch) {
   invalidate();
 }
 
+function clampPort(n, fallback) {
+  const p = Number(n);
+  if (!Number.isFinite(p) || p < 1 || p > 65535) return fallback;
+  return Math.floor(p);
+}
+
+async function getTlsConfig(store) {
+  const t = (await load(store)).tls || {};
+  return {
+    httpEnabled: t.httpEnabled !== false,
+    httpsEnabled: !!t.httpsEnabled,
+    httpPort: t.httpPort != null ? clampPort(t.httpPort, null) : null,
+    httpsPort: t.httpsPort != null ? clampPort(t.httpsPort, null) : null,
+    redirectHttpToHttps: !!t.redirectHttpToHttps,
+    certPem: normalizePem(t.certPem),
+    keyPem: normalizePem(t.keyPem)
+  };
+}
+
+async function getTlsListenConfig(store) {
+  const t = await getTlsConfig(store);
+  const httpPort = t.httpPort || Number(process.env.PORT || 3015);
+  const httpsPort = t.httpsPort || Number(process.env.HTTPS_PORT || 3443);
+  return { ...t, httpPort, httpsPort };
+}
+
+async function tlsAdminView(store) {
+  const t = await getTlsConfig(store);
+  const listen = await getTlsListenConfig(store);
+  const hasCert = !!t.certPem;
+  const hasKey = !!t.keyPem;
+  return {
+    httpEnabled: t.httpEnabled,
+    httpsEnabled: t.httpsEnabled,
+    httpPort: listen.httpPort,
+    httpsPort: listen.httpsPort,
+    redirectHttpToHttps: t.redirectHttpToHttps,
+    certSet: hasCert,
+    keySet: hasKey,
+    certHint: hasCert ? certSummary(t.certPem) : '',
+    configured: t.httpsEnabled && hasCert && hasKey,
+    restartNote: 'Restart the LinkDesk app (container) after changing ports or TLS listeners.'
+  };
+}
+
+async function saveTlsSettings(store, patch) {
+  const current = await getTlsConfig(store);
+  let certPem = patch.certPem !== undefined ? normalizePem(patch.certPem) : current.certPem;
+  let keyPem = patch.keyPem !== undefined ? normalizePem(patch.keyPem) : current.keyPem;
+  const next = {
+    httpEnabled: patch.httpEnabled !== undefined ? !!patch.httpEnabled : current.httpEnabled,
+    httpsEnabled: patch.httpsEnabled !== undefined ? !!patch.httpsEnabled : current.httpsEnabled,
+    httpPort: patch.httpPort !== undefined && patch.httpPort !== ''
+      ? clampPort(patch.httpPort, current.httpPort || Number(process.env.PORT || 3015))
+      : current.httpPort,
+    httpsPort: patch.httpsPort !== undefined && patch.httpsPort !== ''
+      ? clampPort(patch.httpsPort, current.httpsPort || Number(process.env.HTTPS_PORT || 3443))
+      : current.httpsPort,
+    redirectHttpToHttps: patch.redirectHttpToHttps !== undefined
+      ? !!patch.redirectHttpToHttps
+      : current.redirectHttpToHttps,
+    certPem,
+    keyPem
+  };
+  if (!next.httpEnabled && !next.httpsEnabled) {
+    throw new Error('Enable at least HTTP or HTTPS');
+  }
+  if (next.httpsEnabled) {
+    if (!certPem || !keyPem) {
+      throw new Error('HTTPS requires certificate and private key (paste PEM text)');
+    }
+    validateTlsPair(certPem, keyPem);
+  }
+  if (certPem && keyPem) validateTlsPair(certPem, keyPem);
+  await store.setSetting('tlsConfig', JSON.stringify(next));
+  invalidate();
+}
+
 async function getAdminSettings(store) {
   const baseUrl = await getBaseUrl(store);
   const gmail = await getGmailConfig(store);
@@ -161,6 +250,7 @@ async function getAdminSettings(store) {
     baseUrl,
     cookieSecure: await getCookieSecure(store),
     ops: await getOpsConfig(store),
+    tls: await tlsAdminView(store),
     smtp: await smtpAdminView(store),
     gmail: {
       clientId: gmail.clientId || '',
@@ -297,5 +387,9 @@ module.exports = {
   saveGmailSettings,
   saveOidcSettings,
   getOpsConfig,
-  saveOpsSettings
+  saveOpsSettings,
+  getTlsConfig,
+  getTlsListenConfig,
+  saveTlsSettings,
+  tlsAdminView
 };

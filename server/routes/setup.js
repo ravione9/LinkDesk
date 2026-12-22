@@ -61,6 +61,7 @@ module.exports = function mountSetup(app, store, { requireUser, requireRole }) {
       if (body.gmail) await settings.saveGmailSettings(store, body.gmail);
       if (body.oidc) await settings.saveOidcSettings(store, body.oidc);
       if (body.ops) await settings.saveOpsSettings(store, body.ops);
+      if (body.tls) await settings.saveTlsSettings(store, body.tls);
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }

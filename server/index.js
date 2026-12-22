@@ -8,7 +8,7 @@ const { sessionMiddleware } = require('./auth');
 const gmailApi = require('./gmail');
 const { GMAIL_POLL_MS, ILL_PING_INTERVAL_MS } = require('./constants');
 const { startIllMonitor } = require('./ill-monitor');
-const PORT = Number(process.env.PORT || 3015);
+const { startWebListeners } = require('./listen');
 
 function runGmailAutoSync() {
   return gmailApi.syncOpenComplaints(store).then((r) => {
@@ -35,7 +35,8 @@ function runGmailAutoSync() {
     store,
     sessionMw: sessionMiddleware({ sessionSecret, cookieSecure })
   });
-  app.listen(PORT, '0.0.0.0', () => console.log(`[boot] LinkDesk listening on http://0.0.0.0:${PORT}`));
+  const tlsCfg = await settings.getTlsListenConfig(store);
+  await startWebListeners(app, tlsCfg);
 
   if (GMAIL_POLL_MS > 0) {
     setInterval(runGmailAutoSync, GMAIL_POLL_MS);

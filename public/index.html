@@ -1888,7 +1888,7 @@ function openHistory(id){
 function setSettingsTab(t){
   state.settingsTab=t;
   document.querySelectorAll("#setTabs [data-st]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.st===t)));
-  ["general","smtp","gmail","sso"].forEach(id=>{const p=$("setPane-"+id);if(p)p.hidden=id!==t;});
+  ["general","smtp","gmail","sso","tls"].forEach(id=>{const p=$("setPane-"+id);if(p)p.hidden=id!==t;});
 }
 async function openSettings(tab){
   const g=state.gmail;
@@ -1902,6 +1902,7 @@ async function openSettings(tab){
       <button type="button" data-st="smtp" onclick="setSettingsTab('smtp')">Outbound SMTP</button>
       <button type="button" data-st="gmail" onclick="setSettingsTab('gmail')">Gmail (replies)</button>
       <button type="button" data-st="sso" onclick="setSettingsTab('sso')">SSO</button>
+      <button type="button" data-st="tls" onclick="setSettingsTab('tls')">HTTP / HTTPS</button>
     </div>
     <div class="setpane" id="setPane-general">
       <p class="hint">Public URL drives OAuth redirect URIs shown on the Gmail and SSO tabs.</p>
@@ -1953,9 +1954,53 @@ async function openSettings(tab){
         <div class="field wide"><label>Sign-in button label</label><input id="int-o-lbl" value="${esc(s.oidc.buttonLabel||"")}"></div>
       </div>
       <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationOidc()">Save SSO</button></div>
+    </div>
+    <div class="setpane" id="setPane-tls" hidden>
+      <p class="hint">${esc(s.tls?.restartNote||"Restart the app after changing listeners or ports.")} Map Docker/host firewall to both ports. Paste full PEM text (including BEGIN/END lines) — stored in the database, not .env.</p>
+      <div class="fgrid" style="margin-top:10px">
+        <div class="field wide"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="int-t-http" ${s.tls?.httpEnabled!==false?"checked":""}> Enable HTTP</label></div>
+        <div class="field"><label>HTTP port</label><input id="int-t-http-port" type="number" min="1" max="65535" value="${esc(String(s.tls?.httpPort||3015))}"></div>
+        <div class="field wide"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="int-t-https" ${s.tls?.httpsEnabled?"checked":""}> Enable HTTPS (TLS)</label></div>
+        <div class="field"><label>HTTPS port</label><input id="int-t-https-port" type="number" min="1" max="65535" value="${esc(String(s.tls?.httpsPort||3443))}"></div>
+        <div class="field wide"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="int-t-redirect" ${s.tls?.redirectHttpToHttps?"checked":""}> Redirect HTTP → HTTPS (when both enabled)</label></div>
+        <div class="field wide"><label>Certificate (PEM) ${s.tls?.certSet?`<span class="muted">— ${esc(s.tls.certHint||"saved")}</span>`:""}</label>
+          <textarea id="int-t-cert" rows="6" class="mono" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"></textarea>
+          <input type="file" id="int-t-cert-file" accept=".pem,.crt,.cer,text/plain" hidden>
+          <button class="btn sm" type="button" style="margin-top:6px" onclick="$('int-t-cert-file').click()">Upload certificate file</button>
+        </div>
+        <div class="field wide"><label>Private key (PEM) ${s.tls?.keySet?`<span class="muted">(saved — leave blank to keep)</span>`:""}</label>
+          <textarea id="int-t-key" rows="5" class="mono" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+          <input type="file" id="int-t-key-file" accept=".pem,.key,text/plain" hidden>
+          <button class="btn sm" type="button" style="margin-top:6px" onclick="$('int-t-key-file').click()">Upload key file</button>
+        </div>
+      </div>
+      <p class="hint" style="margin-top:8px">After HTTPS works, set <b>Public URL</b> to <code>https://your-host:port</code> and enable <b>Secure session cookies</b> on the General tab.</p>
+      <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationTls()">Save TLS</button></div>
     </div>`;
+  const cf=$("int-t-cert-file");
+  if(cf)cf.onchange=async e=>{const f=e.target.files?.[0];if(f)$("int-t-cert").value=await f.text();};
+  const kf=$("int-t-key-file");
+  if(kf)kf.onchange=async e=>{const f=e.target.files?.[0];if(f)$("int-t-key").value=await f.text();};
   setSettingsTab(tab||state.settingsTab||"general");
   openModal("mGmail");
+}
+async function saveIntegrationTls(){
+  const body={
+    httpEnabled:$("int-t-http").checked,
+    httpsEnabled:$("int-t-https").checked,
+    httpPort:Number($("int-t-http-port").value)||3015,
+    httpsPort:Number($("int-t-https-port").value)||3443,
+    redirectHttpToHttps:$("int-t-redirect").checked
+  };
+  const cert=$("int-t-cert").value.trim();
+  const key=$("int-t-key").value.trim();
+  if(cert)body.certPem=cert;
+  if(key)body.keyPem=key;
+  try{
+    await api("/api/settings",{method:"PATCH",body:{tls:body}});
+    toast("TLS saved — restart the app/container to apply listeners","ok");
+    state.integrationSettings=null;await refresh();
+  }catch(e){toast(e.message,"err");}
 }
 async function saveIntegrationSmtp(){
   const body={

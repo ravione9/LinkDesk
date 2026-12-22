@@ -499,6 +499,37 @@ test('mail: sends complaint via SMTP with ticket in subject', async () => {
   assert.match(updated.mailActivity || '', /from admin@test\.com/);
 });
 
+test('settings: TLS cert/key saved in database (admin only)', async () => {
+  const { app, store } = await setup();
+  const op = await login(app, 'op@test.com');
+  const denied = await call(app, 'PATCH', '/api/settings', {
+    session: op,
+    body: { tls: { httpsEnabled: true } }
+  });
+  assert.equal(denied.res.statusCode, 403);
+  const admin = await login(app, 'admin@test.com');
+  const bad = await call(app, 'PATCH', '/api/settings', {
+    session: admin,
+    body: { tls: { httpsEnabled: true, certPem: 'not-a-pem', keyPem: 'nope' } }
+  });
+  assert.equal(bad.res.statusCode, 400);
+  const ok = await call(app, 'PATCH', '/api/settings', {
+    session: admin,
+    body: {
+      tls: {
+        httpEnabled: true,
+        httpsEnabled: false,
+        httpPort: 3015,
+        httpsPort: 3443
+      }
+    }
+  });
+  assert.equal(ok.res.statusCode, 200);
+  assert.equal(ok.res.body.settings.tls.httpEnabled, true);
+  const raw = await store.getSetting('tlsConfig');
+  assert.ok(raw);
+});
+
 test('mail: follow-up defaults after ISP replied use Re: and operator signature', async () => {
   const { app, store } = await setup();
   await configureSmtp(store);

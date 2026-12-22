@@ -20,6 +20,7 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-3015}:${PORT:-3015}"
+      - "${HTTPS_PORT:-3443}:${HTTPS_PORT:-3443}"
     environment:
       DB_HOST: db
       DB_PORT: 3306
@@ -27,6 +28,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-linkdesk-password}
       DB_NAME: ${DB_NAME:-linkdesk}
       PORT: ${PORT:-3015}
+      HTTPS_PORT: ${HTTPS_PORT:-3443}
       GMAIL_POLL_MS: ${GMAIL_POLL_MS:-300000}
       ILL_PING_INTERVAL_MS: ${ILL_PING_INTERVAL_MS:-60000}
       ILL_DOWN_ALERT_MS: ${ILL_DOWN_ALERT_MS:-300000}
