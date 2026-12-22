@@ -89,7 +89,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const ops = await settings.getOpsConfig(store);
     let bcc = [];
     if (ops.bccGmailOnSend) {
-      bcc = uniqueEmails((await gmailApi.listMailboxes(store)).map((b) => b.email));
+      bcc = uniqueEmails([(await gmailApi.listMailboxes(store)).map((b) => b.email)]);
     }
     const from = sender.email ? { name: sender.name || sender.email, email: sender.email } : undefined;
     const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body, from });

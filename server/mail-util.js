@@ -8,10 +8,12 @@ function parseEmails(raw) {
 function uniqueEmails(lists) {
   const out = [];
   const seen = new Set();
-  for (const list of lists) {
-    for (const e of list || []) {
+  const groups = Array.isArray(lists) ? lists : [lists];
+  for (const list of groups) {
+    const items = typeof list === 'string' ? parseEmails(list) : (list || []);
+    for (const e of items) {
       const x = String(e || '').trim().toLowerCase();
-      if (!x || seen.has(x)) continue;
+      if (!x || !x.includes('@') || seen.has(x)) continue;
       seen.add(x);
       out.push(x);
     }

@@ -372,6 +372,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <button id="tab-circuits" role="tab" aria-selected="false" onclick="setTab('circuits')">Circuits</button>
         <button id="tab-ill" role="tab" aria-selected="false" onclick="setTab('ill')">ILL monitor</button>
         <button id="tab-complaints" role="tab" aria-selected="false" onclick="setTab('complaints')">Complaints <span class="n" id="openBadge" hidden></span></button>
+        <button id="tab-maillog" role="tab" aria-selected="false" onclick="setTab('maillog')">Mail log</button>
       </div>
       <div class="search" id="circuitSearch"><input id="q" type="search" placeholder="Search site, ISP, account, SM…" aria-label="Search circuits" oninput="state.q=this.value;state.circuitPage=1;renderCircuits()"></div>
       <div class="search" id="illSearch" style="display:none"><input id="qi" type="search" placeholder="Search ILL site, ISP, ping host…" aria-label="Search ILL links" oninput="state.iq=this.value;state.illPage=1;renderIll()"></div>
@@ -439,6 +440,12 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <button class="btn sm" onclick="openNewComplaintPick()">+ Log a complaint</button>
       </div>
       <div id="complaintsBody"></div>
+    </main>
+    <main id="view-maillog" hidden>
+      <div class="pagehead">
+        <div><h2>Mail log</h2><p class="meta" id="mailLogMeta">SMTP sends and Gmail drafts. Not shown on the ticket.</p></div>
+      </div>
+      <div id="mailLogBody"></div>
     </main>
   </div>
 </div>
@@ -654,10 +661,6 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <p class="card-sub" id="drawer-source-sub" style="margin-top:8px">Circuit registered in LinkDesk</p>
       <div id="drawer-circuit-body" class="detail-grid"></div>
     </details>
-    <div class="detail-card" id="drawer-portal-log" hidden>
-      <h4>Send log</h4>
-      <pre id="mComp-activity-pre" style="white-space:pre-wrap;font-family:'IBM Plex Mono',monospace;font-size:11.5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:120px;overflow:auto"></pre>
-    </div>
   </div>
   <footer class="drawer-foot">
     <span id="mComp-logged" class="hint" style="flex:1;min-width:120px"></span>
@@ -735,7 +738,7 @@ const pad2=n=>String(n).padStart(2,"0");
 const CIRCUIT_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","link_type","plan","bandwidth_mbps","ip_address","monthly_cost","renewal_date","support_email","support_phone","escalation_email","notes","vendor_name","service_category","service_label","link_count","device_brand","device_model","device_serial","vendor_ref"];
 const ILL_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","plan","bandwidth_mbps","ping_host","support_email","support_phone","escalation_email","mail_from_name","mail_from_email","notes"];
 const TAB_STORAGE_KEY="linkdesk-tab";
-const VALID_TABS=new Set(["overview","circuits","ill","complaints"]);
+const VALID_TABS=new Set(["overview","circuits","ill","complaints","maillog"]);
 const VENDOR_CAT_LABEL={managed_link:"Managed link",firewall:"Firewall",wifi:"Wi‑Fi",other:"Other"};
 function loadSavedTab(){
   try{const t=localStorage.getItem(TAB_STORAGE_KEY);if(t&&VALID_TABS.has(t))return t;}catch(e){}
@@ -977,6 +980,7 @@ function renderActiveTab(fromPoll=false){
   if(t==="overview")renderOverview();
   if(t==="ill"&&!(fromPoll&&modalBlockingInventory()))renderIll();
   if(t==="complaints"&&!(fromPoll&&modalBlockingInventory()))renderComplaints();
+  if(t==="maillog"&&!(fromPoll&&modalBlockingInventory()))renderMailLog();
   if(t==="circuits"){
     const due=!fromPoll||Date.now()-lastCircuitPaintAt>=CIRCUIT_TABLE_POLL_MS;
     if(due&&!modalBlockingInventory()){
@@ -1021,7 +1025,8 @@ function setTab(t,opts={}){
   $("view-circuits").hidden=t!=="circuits";
   $("view-ill").hidden=t!=="ill";
   $("view-complaints").hidden=t!=="complaints";
-  ["overview","circuits","ill","complaints"].forEach(id=>{const el=$(`tab-${id}`);if(el)el.setAttribute("aria-selected",String(t===id));});
+  $("view-maillog").hidden=t!=="maillog";
+  ["overview","circuits","ill","complaints","maillog"].forEach(id=>{const el=$(`tab-${id}`);if(el)el.setAttribute("aria-selected",String(t===id));});
   const onCircuits=t==="circuits";
   const onIll=t==="ill";
   $("circuitSearch").style.display=onCircuits?"block":"none";
@@ -1550,6 +1555,36 @@ function complaintFiltered(){
   });
   return list;
 }
+function repairLogLine(line){
+  return String(line||"").replace(/(?:[A-Za-z0-9._%+-],\s+){5,}[A-Za-z0-9._%+-]*/g,(chunk)=>{
+    const joined=chunk.replace(/,\s*/g,"");
+    return joined.includes("@")?joined:chunk;
+  });
+}
+function renderMailLog(){
+  const body=$("mailLogBody");
+  if(!body)return;
+  const rows=[];
+  for(const c of state.complaints){
+    const lines=String(c.mailActivity||"").split("\n").map(s=>s.trim()).filter(Boolean);
+    for(const line of lines)rows.push({c,line:repairLogLine(line)});
+  }
+  rows.reverse();
+  const meta=$("mailLogMeta");
+  if(meta)meta.textContent=rows.length?`${rows.length} send event(s)`:"No mail has been sent yet";
+  if(!rows.length){
+    body.innerHTML=`<div class="empty" style="padding:28px 24px"><h3>No mail log yet</h3><p>When a complaint email is sent, the send record appears here — not inside the ticket.</p></div>`;
+    return;
+  }
+  body.innerHTML=`<div class="tablewrap"><table>
+    <thead><tr><th>When / event</th><th>Ticket</th><th>Site</th><th></th></tr></thead>
+    <tbody>${rows.map(r=>`<tr>
+      <td style="font-size:12.5px">${esc(r.line)}</td>
+      <td class="tn">${esc(r.c.ticket||"")}</td>
+      <td>${esc(r.c.site||"")} <span class="muted">${esc(r.c.isp||"")}</span></td>
+      <td><button class="btn sm ghost" type="button" onclick="openComplaint('${esc(r.c.id)}')">Open</button></td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
 function renderComplaints(){
   const body=$("complaintsBody");
   if(!state.complaints.length){body.innerHTML=`<div class="empty" style="padding:28px 24px"><h3>No complaints yet</h3><p>When a link goes down, hit <b>Report down</b> on its card — the ticket lands here with a reference number you can quote to the ISP.</p></div>`;return;}
@@ -1938,12 +1973,6 @@ async function openComplaint(id){
   updateSendButtonState();
   $("mComp-sync").hidden=!canWrite();
   $("mComp-mailto").href="mailto:"+encodeURIComponent(e.to.join(","))+(e.cc.length?"?cc="+encodeURIComponent(e.cc.join(","))+"&":"?")+"subject="+encodeURIComponent(e.subject)+"&body="+encodeURIComponent(e.body);
-  const portal=$("drawer-portal-log");
-  const pre=$("mComp-activity-pre");
-  if(cmp.mailActivity&&portal&&pre){
-    portal.hidden=false;
-    pre.textContent=cmp.mailActivity;
-  }else if(portal)portal.hidden=true;
   $("mComp-trail").innerHTML='<div class="loading"><span class="spinner"></span>Loading trail…</div>';
   $("mComp-trailHint").textContent=cmp.gmailSyncedAt?"Last synced "+fmtDT(cmp.gmailSyncedAt)+" · "+(cmp.mailStatus||"none").replace("_"," "):"Search Gmail for this ticket reference";
   openComplaintDrawer();
