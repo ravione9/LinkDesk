@@ -8,35 +8,28 @@ const MAX = {
   address: 4000, notes: 8000
 };
 
-/** On CSV upsert, blank cells must not wipe contacts already saved in LinkDesk. */
-const IMPORT_PRESERVE_IF_EMPTY = new Set([
-  'address', 'siteEmail', 'smName', 'smPhone', 'plan', 'ipAddress', 'monthlyCost', 'renewalDate',
-  'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'bandwidthMbps'
-]);
-
-function pickForImport(body, { upsert = false } = {}) {
+/**
+ * CSV upsert: update only columns that exist in the file. Blank cell clears stored value.
+ * Columns omitted from the CSV header are left unchanged on existing links.
+ */
+function pickForImport(body, { upsert = false, fieldsInFile = null } = {}) {
   const out = pick(body);
   if (!upsert) return out;
-  for (const f of IMPORT_PRESERVE_IF_EMPTY) {
-    if (out[f] === undefined) continue;
-    if (f === 'bandwidthMbps' || f === 'monthlyCost') {
-      if (out[f] == null || out[f] === '') delete out[f];
-    } else if (String(out[f] ?? '').trim() === '') {
-      delete out[f];
-    }
+  const inFile = fieldsInFile || new Set(Object.keys(body));
+  for (const f of FIELDS) {
+    if (!inFile.has(f) || !(f in body)) delete out[f];
   }
   return out;
 }
 
-function omitEmptyImportFields(payload, keys = IMPORT_PRESERVE_IF_EMPTY) {
+function pickAssetForImport(payload, { fieldsInFile = null } = {}) {
+  const keys = ['vendorId', 'site', 'address', 'siteEmail', 'smName', 'smPhone', 'category', 'label', 'quantity',
+    'deviceBrand', 'deviceModel', 'deviceSerial', 'vendorRef', 'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone',
+    'escalationEmail', 'notes'];
+  const inFile = fieldsInFile || new Set(Object.keys(payload));
   const out = { ...payload };
   for (const f of keys) {
-    if (!(f in out)) continue;
-    if (f === 'bandwidthMbps' || f === 'monthlyCost') {
-      if (out[f] == null || out[f] === '') delete out[f];
-    } else if (String(out[f] ?? '').trim() === '') {
-      delete out[f];
-    }
+    if (!inFile.has(f) || !(f in payload)) delete out[f];
   }
   return out;
 }
@@ -116,6 +109,8 @@ async function dedupeEmptyAccountCircuits(store, byKey) {
   return deleted;
 }
 
+const { dedupeShadowImportCircuits } = require('../circuit-shadow-dedupe');
+
 module.exports = function mountCircuits(app, store, { requireUser, canWrite, requireRole }) {
   app.get('/api/circuits', requireUser, async (req, res) => {
     res.json({ circuits: await store.listCircuits() });
@@ -192,7 +187,8 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
     const byKey = new Map(existing.map((c) => [matchKey(c), c]));
     const junk = await deleteEmailBlobCircuits(store, byKey);
     const dupes = await dedupeEmptyAccountCircuits(store, byKey);
-    res.json({ deleted: junk + dupes, junk, dupes });
+    const shadows = await dedupeShadowImportCircuits(store, byKey);
+    res.json({ deleted: junk + dupes + shadows, junk, dupes, shadows });
   });
 
   function vendorAssetKey(a) {
@@ -200,7 +196,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
   }
 
   app.post('/api/circuits/import', requireUser, canWrite, async (req, res) => {
-    const { parseInventoryRow } = require('../circuit-csv');
+    const { parseInventoryRow, apiFieldsFromCsvHeaders } = require('../circuit-csv');
     const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     if (!rawRows.length) return res.status(400).json({ error: 'No rows to import (send { rows: [ {...}, ... ] })' });
     const existing = await store.listCircuits();
@@ -218,7 +214,11 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
     if (mode === 'upsert' && req.body?.cleanupEmailIsp === true) {
       junkDeleted += await deleteEmailBlobCircuits(store, byKey);
       junkDeleted += await dedupeEmptyAccountCircuits(store, byKey);
+      junkDeleted += await dedupeShadowImportCircuits(store, byKey);
     }
+    const fieldsInFile = Array.isArray(req.body?.csvColumns) && req.body.csvColumns.length
+      ? apiFieldsFromCsvHeaders(req.body.csvColumns)
+      : null;
 
     for (let i = 0; i < rawRows.length; i++) {
       const parsed = parseInventoryRow(rawRows[i]);
@@ -244,7 +244,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
               escalationEmail: d.escalationEmail,
               siteEmail: d.siteEmail,
               bandwidthMbps: d.bandwidthMbps
-            }, { upsert: true });
+            }, { upsert: true, fieldsInFile });
             byKey.delete(matchKey(hit));
             const fresh = await store.updateCircuit(hit.id, patch);
             byKey.set(matchKey(fresh), fresh);
@@ -272,28 +272,29 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
           const assetPayload = {
             vendorId: vendor.id,
             site: row.site,
-            address: row.address || '',
-            siteEmail: row.siteEmail || '',
-            smName: row.smName || '',
-            smPhone: row.smPhone || '',
             category: row.category || 'managed_link',
             label: row.label || '',
             quantity: row.quantity || 1,
-            deviceBrand: row.deviceBrand || '',
-            deviceModel: row.deviceModel || '',
-            deviceSerial: row.deviceSerial || '',
             vendorRef: row.vendorRef || '',
-            plan: row.plan || '',
-            bandwidthMbps: row.bandwidthMbps,
-            supportEmail: row.supportEmail || '',
-            supportPhone: row.supportPhone || vendor.supportPhone || '',
-            escalationEmail: row.escalationEmail || vendor.escalationEmail || '',
-            notes: row.notes || ''
+            address: row.address ?? '',
+            siteEmail: row.siteEmail ?? '',
+            smName: row.smName ?? '',
+            smPhone: row.smPhone ?? '',
+            deviceBrand: row.deviceBrand ?? '',
+            deviceModel: row.deviceModel ?? '',
+            deviceSerial: row.deviceSerial ?? '',
+            plan: row.plan ?? '',
+            bandwidthMbps: row.bandwidthMbps != null ? row.bandwidthMbps : null,
+            supportEmail: row.supportEmail ?? '',
+            supportPhone: row.supportPhone ?? vendor.supportPhone ?? '',
+            escalationEmail: row.escalationEmail ?? vendor.escalationEmail ?? '',
+            notes: row.notes ?? ''
           };
           const vkey = `${String(assetPayload.site).trim().toLowerCase()}|${vendor.id}|${String(assetPayload.vendorRef).trim().toLowerCase()}`;
           const hit = byVendorKey.get(vkey);
           if (hit && mode === 'upsert') {
-            await store.updateVendorAsset(hit.id, omitEmptyImportFields(assetPayload));
+            const { vendorName: _vn, ...rowPatch } = row;
+            await store.updateVendorAsset(hit.id, pickAssetForImport({ vendorId: vendor.id, ...rowPatch }, { fieldsInFile }));
             vendorUpdated += 1;
           } else if (!hit || mode === 'create_only') {
             const asset = await store.createVendorAsset({ id: crypto.randomUUID(), ...assetPayload });
@@ -304,7 +305,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
           }
           continue;
         }
-        const data = pickForImport(parsed.data, { upsert: mode === 'upsert' });
+        const data = pickForImport(parsed.data, { upsert: mode === 'upsert', fieldsInFile });
         if (!data.site || !data.isp) {
           errors.push({ row: i + 1, error: 'site and isp are required (or use vendor_name for MSP rows)' });
           continue;

@@ -1126,6 +1126,11 @@ function renderOverview(){
     ${renewSoon.length?`<div class="dash-card" style="margin-top:14px"><h3>Upcoming renewals</h3><div class="dash-list">${renewSoon.map(c=>'<div class="dash-item"><b>'+esc(c.site)+'</b><div class="meta">'+esc(c.isp)+" · "+esc(fmtD(c.renewalDate))+" "+renewTag(c.renewalDate)+'</div></div>').join("")}</div></div>`:""}`;
 }
 
+function displaySiteCode(site){
+  const t=String(site||"").trim();
+  const m=t.match(/\b(LKST\s*\d+)\b/i);
+  return m?m[1].replace(/\s+/g,"").toUpperCase():t;
+}
 function vendorSupportEmail(a){
   const v=state.vendors.find(x=>x.id===a.vendorId);
   return a.supportEmail||v?.supportEmail||"";
@@ -1181,7 +1186,7 @@ function renderCircuits(){
   if(cm)cm.textContent=`${list.length.toLocaleString()} shown · ${downN} down · ${upN} up`;
   body.innerHTML=`<div class="tablewrap circuits"><table>
     <thead><tr>
-      <th>Status</th><th>Site</th><th>Provider</th><th>Ref</th><th>Plan</th><th>Site contact</th><th>Support</th><th>Actions</th>
+      <th>Status</th><th>Site</th><th>Provider</th><th>Account no</th><th>Plan</th><th>Site contact</th><th>Support</th><th>Actions</th>
     </tr></thead>
     <tbody>${page.map(r=>inventoryTableRow(r,openNFor(r))).join("")}</tbody>
   </table></div>
@@ -1407,7 +1412,7 @@ function inventoryTableRow(row,openN){
     :`<span class="tag ok">up</span>${openN?`<br><span class="muted" style="font-size:11px">${openN} open</span>`:""}`;
   return `<tr class="circuit-row ${down?"row-down":""}">
     <td style="white-space:nowrap">${status}</td>
-    <td><b>${esc(row.site)}</b>${row.address?`<br><span class="muted" style="font-size:11px">${esc(String(row.address).slice(0,80))}${String(row.address).length>80?"…":""}</span>`:""}</td>
+    <td><b>${esc(displaySiteCode(row.site))}</b>${row.address?`<br><span class="muted" style="font-size:11px">${esc(String(row.address).slice(0,80))}${String(row.address).length>80?"…":""}</span>`:""}</td>
     <td>${provider}</td>
     <td class="mono">${esc(row.accountId||"—")}</td>
     <td>${planBits?esc(planBits):`<span class="muted">—</span>`}</td>
@@ -2391,7 +2396,7 @@ async function cleanupEmailIspCircuits(){
   if(!confirm("Remove junk rows (ISP contains @) and duplicates (same site+ISP+type without account when another has account)?\n\nKeeps AIRTEL / ActFibernet rows with account IDs."))return;
   try{
     const r=await api("/api/circuits/cleanup-email-isp",{method:"POST"});
-    toast(`Removed ${r.deleted||0} row(s)`+(r.junk!=null?` (${r.junk} junk, ${r.dupes} dupes)`:""),"ok");
+    toast(`Removed ${r.deleted||0} row(s)`+(r.junk!=null?` (${r.junk} junk, ${r.dupes} dupes, ${r.shadows||0} shadow)`:""),"ok");
     await refresh();
   }catch(e){toast("Cleanup failed: "+e.message,"err");}
 }
@@ -2401,6 +2406,7 @@ async function importCircuitsCsv(file){
   const text=await file.text();
   const rows=parseCsvText(text);
   if(!rows.length){toast("CSV has no data rows","err");return;}
+  const csvColumns=Object.keys(rows[0]);
   if(/22-12-26/i.test(fileName)&&!/FULL/i.test(fileName)){
     const swap=confirm(
       "File: "+fileName+"\n\nThis looks like the PDF inventory (no support email / speed).\n\n"+
@@ -2427,7 +2433,7 @@ async function importCircuitsCsv(file){
   const upsert=confirm(
     "File: "+fileName+"\nImporting: "+importRows.length.toLocaleString()+" row(s)"+(junkIspN?(" (skipped "+junkIspN+" junk)"):"")+
     (supportN?("\n"+supportN.toLocaleString()+" rows have support contacts"):"")+
-    "\n\nEach link = store code + ISP + account + type (many links per LKST…).\nOK = replace matching rows from CSV + remove junk\nCancel = create duplicates"
+    "\n\nEach link = store code + ISP + account + type (many links per LKST…).\nBlank cells in a column clear that field (remove column from CSV to leave field unchanged).\nOK = replace matching rows from CSV + remove junk\nCancel = create duplicates"
   );
   if(!upsert){$("circuitCsvIn").value="";return;}
   const mode="upsert";
@@ -2438,7 +2444,7 @@ async function importCircuitsCsv(file){
     for(let i=0;i<importRows.length;i+=BATCH){
       const chunk=importRows.slice(i,i+BATCH);
       const batchIndex=Math.floor(i/BATCH);
-      const r=await api("/api/circuits/import",{method:"POST",body:{rows:chunk,mode,batchIndex,cleanupEmailIsp:batchIndex===0}});
+      const r=await api("/api/circuits/import",{method:"POST",body:{rows:chunk,mode,batchIndex,cleanupEmailIsp:batchIndex===0,csvColumns}});
       created+=r.created||0;updated+=r.updated||0;junkDeleted+=r.junkDeleted||0;
       vendorCreated+=r.vendorCreated||0;vendorUpdated+=r.vendorUpdated||0;
       errs+=(r.errors||[]).length;

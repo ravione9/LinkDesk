@@ -432,6 +432,60 @@ test('circuits: import upsert keeps escalation when CSV cell empty and updates w
   assert.equal(row.escalationEmail, 'newesc@lenskart.com');
 });
 
+test('circuits: cleanup removes shadow rows from PDF split columns', async () => {
+  const { app, store } = await setup();
+  const session = await login(app, 'admin@test.com');
+  await store.createCircuit({
+    id: 'shadow-junk-1',
+    site: 'LKST4983',
+    isp: 'Digimac Business Solutions-',
+    accountId: 'FisherDIGI4983',
+    linkType: 'Broadband',
+    notes: '',
+    supportEmail: ''
+  });
+  await store.createCircuit({
+    id: 'shadow-good-1',
+    site: 'LKST4983',
+    isp: 'Digimac Business Solutions-Fisher',
+    accountId: 'DIGI4983',
+    linkType: 'Broadband',
+    notes: '',
+    supportEmail: 'servicedesk@fisherstele.com'
+  });
+  const r = await call(app, 'POST', '/api/circuits/cleanup-email-isp', { session });
+  assert.equal(r.res.statusCode, 200);
+  assert.ok((r.res.body.shadows || 0) >= 1);
+  const left = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits
+    .filter((c) => String(c.site).includes('4983'));
+  assert.equal(left.length, 1);
+  assert.match(left[0].supportEmail, /fisherstele/);
+});
+
+test('circuits: import clears field when CSV column is present but blank', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  await newCircuit(app, session, {
+    site: 'LKSTCLR', escalationEmail: 'keep@test.com', siteEmail: 'store@test.com'
+  });
+  const cols = ['site', 'isp', 'account_id', 'link_type', 'escalation_email', 'site_email'];
+  const cleared = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      csvColumns: cols,
+      rows: [{
+        site: 'LKSTCLR', isp: 'Airtel', account_id: '432109876', link_type: 'Fiber',
+        escalation_email: '', site_email: ''
+      }]
+    }
+  });
+  assert.equal(cleared.res.statusCode, 200);
+  const row = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.find((c) => c.site === 'LKSTCLR');
+  assert.equal(row.escalationEmail, '');
+  assert.equal(row.siteEmail, '');
+});
+
 test('complaints: raising Link down creates ticket and marks circuit down', async () => {
   const { app, store } = await setup();
   const session = await login(app, 'op@test.com');

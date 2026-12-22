@@ -103,13 +103,18 @@ function normHeader(h) {
   return String(h || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+const IDENTITY_KEYS = new Set(['site', 'isp', 'accountId', 'linkType', 'vendorName']);
+
 function mapRowFields(row) {
   const out = {};
   for (const [rawKey, val] of Object.entries(row)) {
     const key = HEADER_MAP[normHeader(rawKey)];
     if (!key || val === undefined || val === null) continue;
     const s = String(val).trim();
-    if (!s) continue;
+    if (!s) {
+      if (!IDENTITY_KEYS.has(key)) out[key] = '';
+      continue;
+    }
     if (key === 'bandwidthMbps' || key === 'monthlyCost' || key === 'linkCount') {
       const n = Number(s.replace(/[^\d.]/g, ''));
       out[key] = Number.isFinite(n) ? n : null;
@@ -189,30 +194,18 @@ function parseInventoryRow(row) {
   }
   const vendorName = mapped.vendorName;
   if (vendorName) {
-    return {
-      kind: 'vendor',
-      data: {
-        vendorName,
-        site: mapped.site || '',
-        address: mapped.address || '',
-        siteEmail: mapped.siteEmail || '',
-        smName: mapped.smName || '',
-        smPhone: mapped.smPhone || '',
-        category: normalizeCategory(mapped.serviceCategory),
-        label: mapped.serviceLabel || '',
-        quantity: mapped.linkCount != null ? mapped.linkCount : 1,
-        deviceBrand: mapped.deviceBrand || '',
-        deviceModel: mapped.deviceModel || '',
-        deviceSerial: mapped.deviceSerial || '',
-        vendorRef: mapped.vendorRef || mapped.accountId || '',
-        plan: mapped.plan || '',
-        bandwidthMbps: mapped.bandwidthMbps != null ? mapped.bandwidthMbps : null,
-        supportEmail: mapped.supportEmail || '',
-        supportPhone: mapped.supportPhone || '',
-        escalationEmail: mapped.escalationEmail || '',
-        notes: mapped.notes || ''
-      }
+    const optional = ['address', 'siteEmail', 'smName', 'smPhone', 'deviceBrand', 'deviceModel', 'deviceSerial',
+      'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes'];
+    const data = {
+      vendorName,
+      site: mapped.site || '',
+      category: normalizeCategory(mapped.serviceCategory),
+      label: mapped.serviceLabel || '',
+      quantity: mapped.linkCount != null ? mapped.linkCount : 1,
+      vendorRef: mapped.vendorRef || mapped.accountId || ''
     };
+    for (const k of optional) if (k in mapped) data[k] = mapped[k];
+    return { kind: 'vendor', data };
   }
   const {
     vendorName: _vn,
@@ -316,7 +309,16 @@ function exportRowValues(obj) {
   return EXPORT_HEADERS.map((h) => obj[h] ?? '');
 }
 
+function apiFieldsFromCsvHeaders(headers) {
+  const fields = new Set();
+  for (const h of headers) {
+    const key = HEADER_MAP[normHeader(h)];
+    if (key) fields.add(key);
+  }
+  return fields;
+}
+
 module.exports = {
   rowToCircuit, parseInventoryRow, EXPORT_HEADERS, circuitToExportRow, vendorAssetToExportRow,
-  exportRowValues, HEADER_MAP
+  exportRowValues, HEADER_MAP, apiFieldsFromCsvHeaders
 };
