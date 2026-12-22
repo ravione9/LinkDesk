@@ -2196,7 +2196,11 @@ async function openSettings(tab){
         </div>
       </div>
       <div id="int-g-sa-panel" ${s.gmail.authMode==="service_account"?"":"hidden"} style="margin-top:10px">
-        <p class="hint">Workspace Admin → Security → API controls → Domain-wide delegation: authorize client ID <b>${esc(s.gmail.delegationClientId||"(from JSON after save)")}</b> with scope <code class="mono">${esc(s.gmail.delegationScope||"https://www.googleapis.com/auth/gmail.readonly")}</code>.</p>
+        <p class="hint">Google Admin → Security → Access and data control → API controls → Domain-wide delegation → Add new. Use the numeric Client ID, not the service-account email. Sync only needs the read scope. Add the compose scope in the same entry (comma-separated) only if LinkDesk should create Gmail drafts.</p>
+        <div class="field wide"><label>Client ID</label>
+          <div class="copyrow"><input class="mono" readonly value="${esc(s.gmail.delegationClientId||"(save the JSON key first)")}"><button class="btn sm" type="button" onclick='copyText(${JSON.stringify(s.gmail.delegationClientId||"")})'>Copy</button></div></div>
+        <div class="field wide" style="margin-top:8px"><label>Scope for sync</label>
+          <div class="copyrow"><input class="mono" readonly value="${esc(s.gmail.delegationScope||"https://www.googleapis.com/auth/gmail.readonly")}"><button class="btn sm" type="button" onclick='copyText(${JSON.stringify(s.gmail.delegationScope||"https://www.googleapis.com/auth/gmail.readonly")})'>Copy</button></div></div>
         <div class="fgrid">
           <div class="field wide"><label>Service account JSON ${s.gmail.serviceAccountSet?`<span class="muted">(saved — ${esc(s.gmail.serviceAccountEmail||"")})</span>`:""}</label>
             <textarea id="int-g-sa-json" rows="5" class="mono" placeholder='Paste *-key.json contents'></textarea>

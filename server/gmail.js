@@ -2,10 +2,19 @@ const { google } = require('googleapis');
 const settings = require('./settings');
 const { gmailSearchQuery, trackTerms } = require('./mail-util');
 
-const SCOPES = [
-  'https://www.googleapis.com/auth/gmail.readonly',
-  'https://www.googleapis.com/auth/gmail.compose'
-];
+const READ_SCOPE = settings.GMAIL_READ_SCOPE;
+const COMPOSE_SCOPE = settings.GMAIL_COMPOSE_SCOPE;
+const OAUTH_SCOPES = [READ_SCOPE, COMPOSE_SCOPE];
+
+function explainGoogleAuthError(err, scope) {
+  const data = err?.response?.data;
+  const msg = String(data?.error_description || data?.error || err?.message || err || '');
+  if (/unauthorized_client|invalid_grant|invalid_scope|not authorized/i.test(msg)) {
+    const need = scope || READ_SCOPE;
+    return `Service account cannot access that mailbox. In Google Admin → Security → Access and data control → API controls → Domain-wide delegation, add the numeric Client ID from the JSON (not the service-account email) with scope ${need}. The mailbox must be a user in that Workspace.`;
+  }
+  return msg || 'Gmail request failed';
+}
 
 async function oauthClient(store) {
   if (!(await settings.isGmailConfigured(store))) return null;
@@ -82,7 +91,7 @@ async function authUrl(store, state) {
   }
   const client = await oauthClient(store);
   if (!client) throw new Error('Gmail API credentials are not configured');
-  return client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: SCOPES, state });
+  return client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: OAUTH_SCOPES, state });
 }
 
 async function exchangeCode(store, code) {
@@ -97,7 +106,7 @@ async function loadTokens(store) {
   return boxes.length ? boxes[0].tokens : null;
 }
 
-async function serviceAccountClient(store, impersonateEmail) {
+async function serviceAccountClient(store, impersonateEmail, scopes) {
   const cfg = await settings.getGmailConfig(store);
   const sa = settings.parseServiceAccountJson(cfg.serviceAccountKey);
   if (!sa) throw new Error('Service account key is not configured');
@@ -106,19 +115,19 @@ async function serviceAccountClient(store, impersonateEmail) {
   const auth = new google.auth.JWT({
     email: sa.client_email,
     key: sa.private_key,
-    scopes: SCOPES,
+    scopes: scopes && scopes.length ? scopes : [READ_SCOPE],
     subject
   });
   return auth;
 }
 
-async function listGmailApiClients(store) {
+async function listGmailApiClients(store, scopes = [READ_SCOPE]) {
   const boxes = await listMailboxes(store);
   const clients = [];
   if (await usesServiceAccount(store)) {
     for (const box of boxes) {
       try {
-        const auth = await serviceAccountClient(store, box.email);
+        const auth = await serviceAccountClient(store, box.email, scopes);
         clients.push({
           email: String(box.email || '').toLowerCase(),
           gmail: google.gmail({ version: 'v1', auth })
@@ -258,7 +267,13 @@ async function collectThreads(store, complaint) {
 async function syncComplaint(store, complaint) {
   const prevMessages = await store.listMessages(complaint.id);
   const prevInboundIds = new Set(prevMessages.filter((m) => m.direction === 'inbound').map((m) => m.gmailMessageId));
-  const { messages, threadIds } = await collectThreads(store, complaint);
+  let messages;
+  let threadIds;
+  try {
+    ({ messages, threadIds } = await collectThreads(store, complaint));
+  } catch (err) {
+    throw new Error(explainGoogleAuthError(err));
+  }
   const firstThread = [...threadIds][0] || null;
   const stored = await store.upsertMessages(complaint.id, messages);
   const summary = applyMailSummary(complaint, stored, prevInboundIds);
@@ -301,7 +316,7 @@ function buildRawMessage({ from, to, cc, subject, body }) {
 
 /** Create a Gmail draft (operator sends from Gmail UI). Requires gmail.compose scope. */
 async function createDraft(store, mail, { mailboxEmail } = {}) {
-  const clients = await listGmailApiClients(store);
+  const clients = await listGmailApiClients(store, [COMPOSE_SCOPE]);
   if (!clients.length) throw new Error('Gmail is not connected — connect in Settings → Gmail');
   const prefer = String(mailboxEmail || mail.from?.email || '').trim().toLowerCase();
   let client = clients[0];
@@ -316,10 +331,15 @@ async function createDraft(store, mail, { mailboxEmail } = {}) {
     subject: mail.subject,
     body: mail.body
   });
-  const res = await client.gmail.users.drafts.create({
-    userId: 'me',
-    requestBody: { message: { raw } }
-  });
+  let res;
+  try {
+    res = await client.gmail.users.drafts.create({
+      userId: 'me',
+      requestBody: { message: { raw } }
+    });
+  } catch (err) {
+    throw new Error(explainGoogleAuthError(err, COMPOSE_SCOPE));
+  }
   return {
     draftId: res.data.id,
     messageId: res.data.message?.id || null,
@@ -352,5 +372,6 @@ module.exports = {
   removeMailbox,
   syncComplaint,
   syncOpenComplaints,
-  createDraft
+  createDraft,
+  explainGoogleAuthError
 };

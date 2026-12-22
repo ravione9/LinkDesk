@@ -92,7 +92,8 @@ function parseServiceAccountJson(raw) {
   try {
     const j = typeof raw === 'object' ? raw : JSON.parse(String(raw));
     const email = String(j.client_email || '').trim();
-    const key = String(j.private_key || '').trim();
+    let key = String(j.private_key || '').trim();
+    if (key.includes('\\n')) key = key.replace(/\\n/g, '\n');
     if (!email || !key) return null;
     return {
       client_email: email,
@@ -103,6 +104,9 @@ function parseServiceAccountJson(raw) {
     return null;
   }
 }
+
+const GMAIL_READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const GMAIL_COMPOSE_SCOPE = 'https://www.googleapis.com/auth/gmail.compose';
 
 function normalizeMailboxList(list) {
   const src = Array.isArray(list) ? list : String(list || '').split(/[,;\n]+/);
@@ -413,7 +417,8 @@ async function gmailAdminView(store, baseUrl) {
     serviceAccountSet: !!sa,
     serviceAccountEmail: sa?.client_email || '',
     delegationClientId: sa?.client_id || '',
-    delegationScope: 'https://www.googleapis.com/auth/gmail.readonly',
+    delegationScope: GMAIL_READ_SCOPE,
+    delegationScopes: [GMAIL_READ_SCOPE, GMAIL_COMPOSE_SCOPE],
     impersonateMailboxes: gmail.impersonateMailboxes || []
   };
 }
@@ -493,5 +498,7 @@ module.exports = {
   tlsAdminView,
   parseServiceAccountJson,
   normalizeMailboxList,
+  GMAIL_READ_SCOPE,
+  GMAIL_COMPOSE_SCOPE,
   gmailAdminView
 };

@@ -730,6 +730,11 @@ test('settings: Gmail service account mode stores mailboxes', async () => {
   const status = await call(app, 'GET', '/api/gmail/status', { session });
   assert.equal(status.res.body.authMode, 'service_account');
   assert.equal(status.res.body.connected, true);
+  assert.equal(ok.res.body.settings.gmail.delegationClientId, '123456789');
+  assert.equal(ok.res.body.settings.gmail.delegationScope, 'https://www.googleapis.com/auth/gmail.readonly');
+  const explained = gmailApi.explainGoogleAuthError(new Error('unauthorized_client: Client is unauthorized to retrieve access tokens using this method, or client not authorized for any of the scopes requested.'));
+  assert.match(explained, /gmail\.readonly/);
+  assert.match(explained, /Domain-wide delegation/);
 });
 
 test('settings: TLS cert/key saved in database (admin only)', async () => {
