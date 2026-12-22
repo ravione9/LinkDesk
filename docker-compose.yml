@@ -20,9 +20,9 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-3015}:${PORT:-3015}"
-      # Public HTTPS on 443: set GUI HTTPS port to 443 and use "443:3443" (container HTTPS_PORT defaults to 3443)
       - "${HTTPS_PORT:-3443}:${HTTPS_PORT:-3443}"
-      # - "443:3443"
+      # Browser https://host (port 443) → container HTTPS listener (default 3443). Set GUI HTTPS port to 443.
+      - "443:${HTTPS_PORT:-3443}"
     environment:
       DB_HOST: db
       DB_PORT: 3306

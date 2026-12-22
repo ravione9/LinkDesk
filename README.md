@@ -29,6 +29,18 @@ MySQL connection details and `PORT` for the container.
 
 Stop with `docker compose down` (data persists in the `db_data` volume).
 
+### HTTPS URLs
+
+| URL | When it works |
+| --- | --- |
+| `http://<host>:3015` | Always (HTTP listener; use this to fix TLS in Settings) |
+| `https://<host>:3443` | After TLS cert saved and compose published `3443` |
+| `https://<host>` | After TLS saved with **HTTPS port = 443** in Settings; compose maps **443 → container HTTPS_PORT** (default 3443) |
+
+`https://<host>` alone uses **port 443**. If nothing listens on 443 on the server, the browser shows **connection refused** — run `git pull` and `docker compose up -d` so the stack publishes `443:3443`, or open `:3015` / `:3443` explicitly.
+
+In **Settings → HTTP/HTTPS**, set the HTTPS port field to **443** when users should browse without a port number. Paste certificate **and** matching private key.
+
 ## New Linux server (no Docker yet)
 
 On the server (Ubuntu/Debian/RHEL with `sudo`), one script installs Docker,

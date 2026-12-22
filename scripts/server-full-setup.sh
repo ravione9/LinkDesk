@@ -163,8 +163,10 @@ configure_env() {
 ufw_maybe() {
   [[ "${UFW_ALLOW_PORT:-0}" == "1" ]] || return 0
   if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-    log "Opening ufw port ${LINKDESK_PORT}/tcp"
+    log "Opening ufw ports ${LINKDESK_PORT}/tcp, 3443/tcp, 443/tcp"
     ufw allow "${LINKDESK_PORT}/tcp" || true
+    ufw allow 3443/tcp || true
+    ufw allow 443/tcp || true
   fi
 }
 
@@ -181,7 +183,8 @@ print_done() {
   [[ -n "$ip" ]] || ip="SERVER_IP"
   log "Done."
   echo ""
-  echo "  URL:     http://${ip}:${LINKDESK_PORT}"
+  echo "  HTTP:    http://${ip}:${LINKDESK_PORT}"
+  echo "  HTTPS:   https://${ip}:3443  or  https://${ip}  (after TLS in Settings; port 443 mapped in compose)"
   echo "  Path:    ${LINKDESK_DIR}"
   echo "  Logs:    cd ${LINKDESK_DIR} && docker compose logs -f app"
   echo "  Restart: cd ${LINKDESK_DIR} && docker compose up --build -d"
