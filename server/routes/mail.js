@@ -93,6 +93,17 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     }
     const from = sender.email ? { name: sender.name || sender.email, email: sender.email } : undefined;
     const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body, from });
+    await store.upsertMessages(complaint.id, [{
+      gmailMessageId: `smtp-${String(sent.messageId || Date.now()).replace(/[<>]/g, '').slice(0, 48)}`,
+      fromAddr: sender.email ? `${sender.name || sender.email} <${sender.email}>` : 'LinkDesk',
+      toAddr: to.join(', '),
+      ccAddr: cc.join(', '),
+      subject,
+      snippet: body.replace(/\s+/g, ' ').slice(0, 240),
+      body,
+      sentAt: new Date(),
+      direction: 'outbound'
+    }]);
     const ccSaved = cc.join(', ');
     const activity = String(complaint.mailActivity || '').trim();
     const fromNote = sender.email ? ` from ${sender.email}` : '';
@@ -146,6 +157,17 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const draft = await gmailApi.createDraft(store, {
       to, cc, subject, body, from: sender
     }, { mailboxEmail: req.body?.fromMailbox });
+    await store.upsertMessages(complaint.id, [{
+      gmailMessageId: `draft-${draft.draftId || Date.now()}`.slice(0, 64),
+      fromAddr: sender.email ? `${sender.name || sender.email} <${sender.email}>` : draft.mailbox || 'Gmail',
+      toAddr: to.join(', '),
+      ccAddr: cc.join(', '),
+      subject,
+      snippet: body.replace(/\s+/g, ' ').slice(0, 240),
+      body,
+      sentAt: new Date(),
+      direction: 'outbound'
+    }]);
 
     const ccSaved = cc.join(', ');
     const activity = String(complaint.mailActivity || '').trim();

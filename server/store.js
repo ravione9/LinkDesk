@@ -78,7 +78,7 @@ function mapComplaint(r) {
 function mapMessage(r) {
   return r && {
     id: r.id, gmailMessageId: r.gmailMessageId, threadId: r.threadId || '',
-    fromAddr: r.fromAddr || '', toAddr: r.toAddr || '', subject: r.subject || '',
+    fromAddr: r.fromAddr || '', toAddr: r.toAddr || '', ccAddr: r.ccAddr || '', subject: r.subject || '',
     snippet: r.snippet || '', body: r.body || '', sentAt: iso(r.sentAt), direction: r.direction
   };
 }
@@ -267,10 +267,10 @@ const store = {
   async upsertMessages(complaintId, messages) {
     for (const m of messages) {
       await query(`INSERT INTO complaint_messages
-        (complaintId, gmailMessageId, threadId, fromAddr, toAddr, subject, snippet, body, sentAt, direction)
-        VALUES (?,?,?,?,?,?,?,?,?,?)
-        ON DUPLICATE KEY UPDATE snippet = VALUES(snippet), body = VALUES(body), subject = VALUES(subject), sentAt = VALUES(sentAt), direction = VALUES(direction)`,
-      [complaintId, m.gmailMessageId, m.threadId || '', m.fromAddr || '', m.toAddr || '', m.subject || '',
+        (complaintId, gmailMessageId, threadId, fromAddr, toAddr, ccAddr, subject, snippet, body, sentAt, direction)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE snippet = VALUES(snippet), body = VALUES(body), subject = VALUES(subject), sentAt = VALUES(sentAt), direction = VALUES(direction), ccAddr = VALUES(ccAddr)`,
+      [complaintId, m.gmailMessageId, m.threadId || '', m.fromAddr || '', m.toAddr || '', m.ccAddr || '', m.subject || '',
         m.snippet || '', m.body || '', m.sentAt ? new Date(m.sentAt) : null, m.direction || 'inbound']);
     }
     return this.listMessages(complaintId);

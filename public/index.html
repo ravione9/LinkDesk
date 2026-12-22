@@ -239,7 +239,13 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .msg details{margin-top:6px}
 .msg.locked{background:var(--surface)}
 .msg .lock{font-size:10px; font-weight:700; letter-spacing:.04em; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:1px 7px}
-.msg pre.mailbody{white-space:pre-wrap; font-family:"IBM Plex Mono",monospace; font-size:12px; line-height:1.5; margin:8px 0 0; max-height:220px; overflow:auto}
+.thread-mail{border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:var(--surface)}
+.thread-mail .thread-top{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:8px}
+.thread-mail .thread-top .who{font-weight:650}
+.thread-mail .thread-top .when{margin-left:auto; color:var(--muted); font-size:12px}
+.thread-mail .meta{font-size:12.5px; margin:2px 0; overflow-wrap:anywhere}
+.thread-mail .meta b{font-weight:600; margin-right:4px}
+.thread-mail .thread-body{white-space:pre-wrap; font-family:inherit; font-size:13.5px; line-height:1.5; margin:10px 0 0; padding-top:10px; border-top:1px solid var(--line)}
 .composer-banner{font-size:12.5px; margin:0 0 10px; padding:8px 10px; border-radius:8px; background:var(--panel); border:1px solid var(--line); color:var(--muted)}
 .msg summary{font-size:11.5px; color:var(--accent); cursor:pointer}
 .msg pre{white-space:pre-wrap; word-break:break-word; font-family:"IBM Plex Mono",monospace; font-size:11.5px; margin:8px 0 0; max-height:240px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px}
@@ -621,14 +627,17 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
     <p class="hint" id="mComp-at" style="margin:8px 0 0"></p>
   </header>
   <div class="drawer-scroll">
-    <div class="detail-card" id="drawer-summary"></div>
+    <details class="detail-card" id="drawer-summary-wrap">
+      <summary style="cursor:pointer;font-weight:600;font-size:13px">Complaint details</summary>
+      <div id="drawer-summary" style="margin-top:10px"></div>
+    </details>
     <div class="detail-card" id="drawer-activity">
       <div class="trail-h" style="margin-bottom:8px">
-        <h4 style="margin:0">Activity</h4>
+        <h4 style="margin:0">Conversation</h4>
         <span style="flex:1"></span>
         <button class="btn sm" type="button" id="mComp-sync" onclick="syncTrail()">↻ Sync Gmail</button>
       </div>
-      <p class="hint" id="mComp-trailHint" style="margin:0 0 10px">Sent mail stays here and cannot be edited. ISP replies appear after sync.</p>
+      <p class="hint" id="mComp-trailHint" style="margin:0 0 10px">Each email is shown in full. Sent messages stay locked.</p>
       <div id="mComp-trail"></div>
     </div>
     <div class="detail-card" id="drawer-compose-wrap">
@@ -815,7 +824,6 @@ function renderDrawerSummary(cmp,c,a){
   const open=cmp.status==="open";
   const durText=open?since(cmp.raisedAt):(cmp.resolvedAt?dur(new Date(cmp.resolvedAt).getTime()-new Date(cmp.raisedAt).getTime()):"—");
   $("drawer-summary").innerHTML=`
-    <h4>Complaint</h4>
     <div class="detail-grid">
       ${detailCell("Issue",cmp.issueType||"Link down")}
       ${detailCell("Status",open?"Open":"Resolved")}
@@ -1985,25 +1993,26 @@ async function loadTrail(id){
   }catch(e){$("mComp-trail").innerHTML=`<p class="hint">Could not load the mail trail.</p>`;}
 }
 function renderTrail(messages){
-  const cmp=state.complaints.find(x=>x.id===state.complaintId);
-  const sent=mailComposePhase(cmp)==="followup";
-  const cards=(messages||[]).map(m=>`<article class="msg locked">
-    <div class="mhead"><span class="dir ${m.direction==="outbound"?"out":"in"}">${m.direction==="outbound"?"SENT":"ISP"}</span>
-      <span class="who">${esc(m.fromAddr||"unknown")}</span>
-      <span class="lock">Locked</span>
-      <span class="when">${m.sentAt?esc(fmtDT(m.sentAt)):""}</span></div>
-    <pre class="mailbody">${esc(m.body||m.snippet||"")}</pre>
-  </article>`).join("");
-  let locked="";
-  if(sent&&!(messages||[]).some(m=>m.direction==="outbound")){
-    const lines=String(cmp?.mailActivity||"").split("\n").map(s=>s.trim()).filter(Boolean);
-    locked=`<article class="msg locked"><div class="mhead"><span class="dir out">SENT</span><span class="who">First email to the ISP</span><span class="lock">Locked</span></div><p class="snippet">${esc(lines.slice(-2).join(" · ")||"Already sent from LinkDesk.")}</p><p class="hint" style="margin:6px 0 0">Sync Gmail to pull the full text and any ISP reply. This message cannot be edited.</p></article>`;
-  }
-  if(!cards&&!locked){
-    $("mComp-trail").innerHTML=`<p class="hint">Nothing sent yet. Write the first email below. After it is sent, it moves here and stays locked.</p>`;
+  const list=(messages||[]).slice().sort((a,b)=>String(a.sentAt||"").localeCompare(String(b.sentAt||"")));
+  const gmailOut=list.some(m=>m.direction==="outbound"&&!String(m.gmailMessageId||"").startsWith("smtp-")&&!String(m.gmailMessageId||"").startsWith("draft-"));
+  const shown=list.filter(m=>!(gmailOut&&(String(m.gmailMessageId||"").startsWith("smtp-")||String(m.gmailMessageId||"").startsWith("draft-"))));
+  if(!shown.length){
+    $("mComp-trail").innerHTML=`<p class="hint">No emails on this ticket yet. The message you send appears here in full, the same way a service desk shows the conversation.</p>`;
     return;
   }
-  $("mComp-trail").innerHTML=locked+cards;
+  $("mComp-trail").innerHTML=shown.map(m=>{
+    const who=esc(m.fromAddr||(m.direction==="outbound"?"You":"ISP"));
+    const when=m.sentAt?esc(fmtDT(m.sentAt)):"";
+    return `<article class="thread-mail">
+      <div class="thread-top"><span class="dir ${m.direction==="outbound"?"out":"in"}">${m.direction==="outbound"?"SENT":"RECEIVED"}</span><span class="who">${who}</span><span class="when">${when}</span></div>
+      ${m.toAddr?`<div class="meta"><b>To:</b> ${esc(m.toAddr)}</div>`:""}
+      ${m.ccAddr?`<div class="meta"><b>Cc:</b> ${esc(m.ccAddr)}</div>`:""}
+      ${m.subject?`<div class="meta"><b>Subject:</b> ${esc(m.subject)}</div>`:""}
+      <div class="thread-body">${esc(m.body||m.snippet||"")}</div>
+    </article>`;
+  }).join("");
+  const box=$("mComp-trail");
+  if(box)box.scrollTop=box.scrollHeight;
 }
 function parseCcInput(raw){
   return String(raw||"").split(/[,;\n]+/).map(s=>s.trim().toLowerCase()).filter(s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));

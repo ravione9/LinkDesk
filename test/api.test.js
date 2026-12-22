@@ -690,6 +690,10 @@ test('mail: sends complaint via SMTP with ticket in subject', async () => {
   assert.match(lastSmtpMail.from, /admin@test\.com/);
   const updated = await store.getComplaint(res.body.complaint.id);
   assert.equal(updated.mailStatus, 'awaiting_isp');
+  const trail = await call(app, 'GET', `/api/complaints/${res.body.complaint.id}/messages`, { session });
+  assert.equal(trail.res.body.messages.length, 1);
+  assert.match(trail.res.body.messages[0].body, /LinkDesk-Track-ID/);
+  assert.match(trail.res.body.messages[0].subject, /Internet down/);
   assert.match(updated.mailActivity || '', /from admin@test\.com/);
 });
 
