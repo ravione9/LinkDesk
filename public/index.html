@@ -636,10 +636,17 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <div class="tmpl-panel" id="mComp-tmplPanel">
           <div class="trail-h" style="margin-bottom:0"><h3 style="font-size:12px;margin:0">Template review</h3></div>
           <p class="hint" id="mComp-followupBanner" hidden style="margin:0 0 8px;padding:8px 10px;background:color-mix(in srgb,var(--warn) 12%,var(--surface));border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line))"></p>
+          <div id="mComp-initialTools">
           <div class="tmpl-chips" id="mComp-tmplChips" role="group" aria-label="Email templates"></div>
           <div class="tmpl-preview" id="mComp-tmplPreview" aria-live="polite"></div>
           <p class="hint" id="mComp-replyHint" hidden style="margin:6px 0 0">Follow-up mode — subject starts with Re: and keeps the ticket ref so the ISP sees the same thread.</p>
-          <label class="tmpl-review-check"><input type="checkbox" id="mComp-reviewed" onchange="onMailReviewedChange()"> I have reviewed this email and recipients look correct</label>
+          <label class="tmpl-review-check" id="mComp-reviewedWrap"><input type="checkbox" id="mComp-reviewed" onchange="onMailReviewedChange()"> I have reviewed this email and recipients look correct</label>
+          </div>
+          <div id="mComp-followBox" hidden>
+            <label for="mComp-followNote" style="font-size:12px;font-weight:600">Additional comment to ISP</label>
+            <textarea id="mComp-followNote" rows="4" placeholder="Short update only (same email thread). The original incident mail is not changed." style="width:100%;margin-top:6px"></textarea>
+            <p class="hint" style="margin:6px 0 0">Like a service desk additional comment: recipients and subject stay locked; only this note is sent as Re:.</p>
+          </div>
         </div>
         <div class="mail" id="mComp-compose" style="margin-top:10px">
           <div class="mail-h">
@@ -1778,8 +1785,8 @@ function updateSendButtonState(){
   const cmp=state.complaints.find(x=>x.id===state.complaintId);
   const follow=mailComposePhase(cmp)==="followup";
   if(follow&&can){
-    btn.title="Follow-up in the same thread — do not resend the full incident mail";
-    btn.textContent=state.mail?.smtpConfigured?"Send follow-up":"Follow-up Gmail draft";
+    btn.title="Send a short comment on the same email thread";
+    btn.textContent=state.mail?.smtpConfigured?"Send comment":"Comment draft";
   }else{
     if(state.mail?.smtpConfigured)btn.title="Review recipients then send via SMTP";
     else btn.title="Creates a Gmail draft for you to send";
@@ -1815,32 +1822,40 @@ function mailComposePhase(cmp){
 }
 function applyMailComposeLock(cmp,phase){
   const p=phase||mailComposePhase(cmp);
+  const follow=p==="followup";
   const banner=$("mComp-followupBanner");
-  const chips=$("mComp-tmplChips");
-  const panel=$("mComp-tmplPanel");
-  const sendBtn=$("mComp-send");
-  if(p==="followup"){
-    if(banner){
-      banner.hidden=false;
-      banner.textContent=cmp?.mailStatus==="isp_replied"
-        ?"ISP has replied — use the mail history below, resolve when the link is up, or send a short follow-up in the same Gmail/Outlook thread (Re: subject). Do not resend the full incident template."
-        :"Initial report already sent — only follow-up mail is allowed. Keep Re: in the subject; use the short message below (not the full incident template).";
-    }
-    if(chips)chips.querySelectorAll("button").forEach(b=>{b.disabled=true;});
-    if(panel){
-      const sum=panel.querySelector("summary");
-      if(sum&&!sum.dataset.followLabel)sum.dataset.followLabel=sum.textContent;
-      if(sum)sum.textContent="Follow-up to ISP";
-    }
-    if(sendBtn&&mailOutboundReady())sendBtn.textContent=state.mail?.smtpConfigured?"Send follow-up":"Follow-up Gmail draft";
-  }else{
-    if(banner)banner.hidden=true;
-    if(chips)chips.querySelectorAll("button").forEach(b=>{b.disabled=false;});
-    if(panel){
-      const sum=panel.querySelector("summary");
-      if(sum?.dataset.followLabel){sum.textContent=sum.dataset.followLabel;delete sum.dataset.followLabel;}
-    }
+  const tools=$("mComp-initialTools");
+  const box=$("mComp-followBox");
+  const body=$("mComp-body");
+  const wrap=$("drawer-compose-wrap");
+  const sum=wrap?.querySelector("summary");
+  ["mComp-to","mComp-cc","mComp-subj"].forEach(id=>{const el=$(id);if(el)el.readOnly=follow;});
+  if(tools)tools.hidden=follow;
+  if(box)box.hidden=!follow;
+  if(body)body.readOnly=follow;
+  if(body?.parentElement)body.parentElement.hidden=follow;
+  const copyBtn=document.querySelector("#complaintDrawer .drawer-foot button[onclick='copyEmail()']");
+  const mailApp=$("mComp-mailto");
+  if(copyBtn)copyBtn.hidden=follow;
+  if(mailApp)mailApp.hidden=follow;
+  if(sum){
+    if(!sum.dataset.initialLabel)sum.dataset.initialLabel=sum.textContent;
+    sum.textContent=follow?"Additional comment to ISP":sum.dataset.initialLabel;
   }
+  if(wrap)wrap.open=!follow;
+  if(banner){
+    banner.hidden=!follow;
+    if(follow)banner.textContent=cmp?.mailStatus==="isp_replied"
+      ?"ISP replied — read Mail history (activity). Resolve when the link is up, or add a short comment below. The first incident email cannot be edited."
+      :"First email already sent and locked. Add a short comment to continue the same thread (Re:). Do not rewrite the original incident.";
+  }
+  updateSendButtonState();
+}
+function buildFollowUpBody(cmp,note){
+  const sig=state.user?.name||state.user?.email||"Network Ops";
+  const text=(note||"").trim()||"Please share the current status and expected resolution time.";
+  const track=cmp?.mailTrackId?` (${cmp.mailTrackId})`:"";
+  return `Hi team,\n\nFollowing up on ticket ${cmp?.ticket||""}${track} for ${cmp?.site||""} — ${cmp?.isp||""}.\n\n${text}\n\nThanks,\n${sig}`;
 }
 async function selectMailTemplate(key){
   if(!state.complaintId)return;
@@ -1887,6 +1902,12 @@ function openSendReview(){
     cmpOpen
   );
   const e=readEmailInputs();
+  if(mailComposePhase(cmpOpen)==="followup"){
+    const note=$("mComp-followNote")?.value||"";
+    if(!note.trim()){toast("Write a short comment for the ISP","err");return;}
+    e.body=buildFollowUpBody(cmpOpen,note);
+    if($("mComp-body"))$("mComp-body").value=e.body;
+  }
   if(!e.to.length){toast("Add at least one To address","err");return;}
   if(!e.subject.trim()){toast("Subject is required","err");return;}
   const fromDisplay=$("mComp-from")?.value||formatMailFrom({});
@@ -1898,11 +1919,15 @@ function openSendReview(){
     <div class="rv"><b>Subject</b>${esc(e.subject)}</div>
     <div class="rv"><b>Message</b><pre>${esc(e.body)}</pre></div>`;
   const hint=$("mReview-sendHint");
-  if(hint)hint.textContent=mailSendVia()==="smtp"
-    ?"Sends immediately via your SMTP server (escalation addresses in Cc are included)."
-    :"Creates a draft in Gmail — open Drafts and press Send there.";
+  if(hint)hint.textContent=mailComposePhase(cmpOpen)==="followup"
+    ?"Sends only this additional comment on the same thread. The first incident email stays unchanged."
+    :(mailSendVia()==="smtp"
+      ?"Sends immediately via your SMTP server (escalation addresses in Cc are included)."
+      :"Creates a draft in Gmail — open Drafts and press Send there.");
   const conf=$("mReview-confirm");
-  if(conf)conf.textContent=mailSendVia()==="smtp"?"Send via mail server":"Create Gmail draft";
+  if(conf)conf.textContent=mailComposePhase(cmpOpen)==="followup"
+    ?(mailSendVia()==="smtp"?"Send comment":"Create follow-up draft")
+    :(mailSendVia()==="smtp"?"Send via mail server":"Create Gmail draft");
   updateReviewConfirmState();
   openModal("mMailReview");
 }
@@ -2292,6 +2317,8 @@ async function confirmSendComplaintMail(){
   const btn=$("mReview-confirm");btn.disabled=true;
   const prev=btn.textContent;btn.textContent=via==="smtp"?"Sending…":"Creating draft…";
   const e=readEmailInputs();
+  const cmpSend=state.complaints.find(x=>x.id===state.complaintId);
+  if(mailComposePhase(cmpSend)==="followup")e.body=buildFollowUpBody(cmpSend,$("mComp-followNote")?.value||"");
   const payload={
     complaintId:state.complaintId,
     templateKey:state.mailTemplateKey,
@@ -2310,6 +2337,7 @@ async function confirmSendComplaintMail(){
     const area=$("mComp-result");area.innerHTML="";area.appendChild(box);
     if(via==="gmail_draft"&&r.openUrl)window.open(r.openUrl,"_blank");
     toast(via==="smtp"?"Email sent":"Gmail draft ready","ok");
+    const noteEl=$("mComp-followNote");if(noteEl)noteEl.value="";
     await refresh();
     const cmp2=state.complaints.find(x=>x.id===state.complaintId);
     await loadComplaintMailDefaults(state.complaintId);
