@@ -845,6 +845,15 @@ test('mail: follow-up defaults after ISP replied use Re: and operator signature'
   assert.equal(def.res.body.fromEmail, 'op@test.com');
 });
 
+test('store: ISO mail timestamps convert to Date for MySQL', () => {
+  const { toSqlDate } = require('../server/store');
+  const d = toSqlDate('2026-12-22T18:39:20.000Z');
+  assert.ok(d instanceof Date);
+  assert.equal(d.toISOString(), '2026-12-22T18:39:20.000Z');
+  assert.equal(toSqlDate(null), null);
+  assert.equal(toSqlDate(''), null);
+});
+
 test('gmail: sync stores the ISP reply in the mail trail', async () => {
   const { app, store } = await setup();
   await configureGmail(store);

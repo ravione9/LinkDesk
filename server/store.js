@@ -3,6 +3,15 @@
 const { query } = require('./db');
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
+const SQL_DATETIME_FIELDS = new Set([
+  'raisedAt', 'resolvedAt', 'gmailSyncedAt', 'lastMailAt',
+  'downSince', 'alertSentAt', 'lastPingAt', 'checkedAt'
+]);
+function toSqlDate(value) {
+  if (value == null || value === '') return null;
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 const day = (d) => {
   if (!d) return null;
   const dt = new Date(d);
@@ -108,7 +117,10 @@ const COMPLAINT_CREATE_DEFAULTS = {
 
 function complaintRow(c) {
   const row = { ...COMPLAINT_CREATE_DEFAULTS, ...c };
-  return COMPLAINT_FIELDS.map((f) => (row[f] === undefined ? null : row[f]));
+  return COMPLAINT_FIELDS.map((f) => {
+    const v = row[f] === undefined ? null : row[f];
+    return SQL_DATETIME_FIELDS.has(f) ? toSqlDate(v) : v;
+  });
 }
 
 function setClause(patch, allowed) {
@@ -116,7 +128,10 @@ function setClause(patch, allowed) {
   if (!keys.length) return { sql: '', values: [] };
   return {
     sql: keys.map((k) => `\`${k}\` = ?`).join(', '),
-    values: keys.map((k) => (patch[k] === undefined ? null : patch[k]))
+    values: keys.map((k) => {
+      const v = patch[k] === undefined ? null : patch[k];
+      return SQL_DATETIME_FIELDS.has(k) ? toSqlDate(v) : v;
+    })
   };
 }
 
@@ -223,7 +238,7 @@ const store = {
   async deleteIllLink(id) { await query('DELETE FROM ill_links WHERE id = ?', [id]); },
   async insertIllPingLog(row) {
     await query('INSERT INTO ill_ping_log (illLinkId, checkedAt, ok, rttMs, error) VALUES (?,?,?,?,?)',
-      [row.illLinkId, row.checkedAt, row.ok ? 1 : 0, row.rttMs, row.error || '']);
+      [row.illLinkId, toSqlDate(row.checkedAt), row.ok ? 1 : 0, row.rttMs, row.error || '']);
   },
   async listIllPingLog(illLinkId, limit = 50) {
     return (await query('SELECT * FROM ill_ping_log WHERE illLinkId = ? ORDER BY checkedAt DESC LIMIT ?',
@@ -287,3 +302,4 @@ const store = {
 };
 
 module.exports = store;
+module.exports.toSqlDate = toSqlDate;
