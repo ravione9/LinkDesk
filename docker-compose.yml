@@ -1,0 +1,38 @@
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-linkdesk}
+      MYSQL_USER: ${DB_USER:-linkdesk}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-linkdesk-password}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "${DB_USER:-linkdesk}", "-p${DB_PASSWORD:-linkdesk-password}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3015}:${PORT:-3015}"
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-linkdesk}
+      DB_PASSWORD: ${DB_PASSWORD:-linkdesk-password}
+      DB_NAME: ${DB_NAME:-linkdesk}
+      PORT: ${PORT:-3015}
+      GMAIL_POLL_MS: ${GMAIL_POLL_MS:-300000}
+      ILL_PING_INTERVAL_MS: ${ILL_PING_INTERVAL_MS:-60000}
+      ILL_DOWN_ALERT_MS: ${ILL_DOWN_ALERT_MS:-300000}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:

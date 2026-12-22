@@ -1,0 +1,91 @@
+# LinkDesk
+
+ISP circuit and complaint manager. Track every broadband / leased line, raise an
+ISP complaint in one click (ticket reference + pre-filled email), create the
+Gmail draft, and pull the reply trail back into the app by searching Gmail for
+the ticket reference.
+
+Stack: Node.js 20 + Express, MySQL 8, Gmail API (OAuth2), generic OIDC SSO,
+vanilla JS frontend, Docker Compose.
+
+**Configuration** (first admin, Gmail OAuth, SSO, session secret, public URL)
+lives in the **database**, not in `.env`. The only environment variables are
+MySQL connection details and `PORT` for the container.
+
+## Quick start (Docker)
+
+1. Install Docker Desktop (or Docker Engine + compose plugin).
+2. Start everything:
+
+   ```bash
+   docker compose up --build -d
+   ```
+
+3. Open http://localhost:3015 — when no users exist, create the **first
+   administrator** (one screen only).
+
+4. Sign in and open **Settings** (admin) to configure public URL, Gmail OAuth,
+   and company SSO.
+
+Stop with `docker compose down` (data persists in the `db_data` volume).
+
+## Local development (without Docker)
+
+```bash
+npm install
+# MySQL must be running; create the database and a user:
+#   CREATE DATABASE linkdesk; CREATE USER 'linkdesk'@'%' IDENTIFIED BY 'linkdesk-password';
+#   GRANT ALL ON linkdesk.* TO 'linkdesk'@'%';
+export DB_HOST=127.0.0.1 DB_USER=linkdesk DB_PASSWORD=linkdesk-password DB_NAME=linkdesk
+npm run dev
+```
+
+Then complete setup in the browser at http://localhost:3015.
+
+## Roles
+
+- **admin** — manage users, integrations, everything operators can do.
+- **operator** — add/edit circuits, raise/resolve complaints, sync Gmail.
+- **viewer** — read-only.
+
+SSO users are auto-created as `operator` on first sign-in (change their role in
+the Users panel).
+
+## Gmail (drafts + mail trail)
+
+1. In Google Cloud console, create a project and enable the **Gmail API**.
+2. Configure the OAuth consent screen (Internal for a Workspace account).
+3. Create an **OAuth client ID** (Web application). Use the redirect URI shown
+   in setup or **Integrations** (e.g.
+   `http://localhost:3015/api/gmail/callback`).
+4. Paste **client ID** and **secret** in first-time setup or **Integrations**.
+5. **Integrations → Connect Gmail** (admin) and approve consent. The refresh
+   token is stored in `app_settings`.
+
+Scopes: `gmail.readonly`, `gmail.compose`. The app does not send mail — it
+creates drafts for a person to review and send.
+
+## SSO (OIDC)
+
+Register a confidential OIDC client with redirect URI
+`<public-url>/api/auth/oidc/callback`. Enter issuer URL, client ID, secret, and
+optional email domain restriction in setup or **Integrations**.
+
+Local username/password login always works alongside SSO when SSO is configured.
+
+## Tests
+
+`npm test` — no MySQL or network required.
+
+## API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /api/setup/status | First-run check |
+| POST | /api/setup | Create first admin + optional integrations |
+| GET/PATCH | /api/settings | Admin integration settings |
+| POST | /api/auth/login | Local login |
+| GET | /api/auth/oidc/login | Start SSO |
+| GET | /api/bootstrap | Current user + circuits + complaints |
+| GET/POST | /api/users | Admin user management |
+| … | … | Circuits, complaints, Gmail (unchanged) |

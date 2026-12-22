@@ -1,0 +1,2167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LinkDesk</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e8ecef; --surface:#ffffff; --panel:#f4f7f8; --elevated:#ffffff;
+  --fg:#152028; --muted:#5a6b75; --line:#d5dde3; --line-strong:#b8c4cc;
+  --accent:#0b5d7a; --accent-strong:#084a61; --accent-soft:#e3f2f7; --on-accent:#ffffff;
+  --ok:#146c43; --ok-soft:#e6f4ec;
+  --crit:#b42318; --crit-soft:#fdecea;
+  --warn:#b54708; --warn-soft:#fef0e0;
+  --shadow:0 1px 2px rgba(16,36,52,.06), 0 12px 32px rgba(16,36,52,.08);
+  --radius:12px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c1517; --surface:#132223; --panel:#0e1a1c;
+    --fg:#e7f0ef; --muted:#93a7a7; --line:#233a3b; --line-strong:#355152;
+    --accent:#4db8d8; --accent-strong:#78d4ef; --accent-soft:rgba(77,184,216,.12); --on-accent:#031820;
+    --ok:#4cd483; --ok-soft:rgba(76,212,131,.14);
+    --crit:#ff8585; --crit-soft:rgba(255,133,133,.13);
+    --warn:#f4b843; --warn-soft:rgba(244,184,67,.13);
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.45);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c1517; --surface:#132223; --panel:#0e1a1c;
+  --fg:#e7f0ef; --muted:#93a7a7; --line:#233a3b; --line-strong:#355152;
+  --accent:#4db8d8; --accent-strong:#78d4ef; --accent-soft:rgba(77,184,216,.12); --on-accent:#031820;
+  --ok:#4cd483; --ok-soft:rgba(76,212,131,.14);
+  --crit:#ff8585; --crit-soft:rgba(255,133,133,.13);
+  --warn:#f4b843; --warn-soft:rgba(244,184,67,.13);
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.45);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0; background:radial-gradient(1200px 600px at 10% -10%, color-mix(in srgb,var(--accent) 8%,transparent), transparent), var(--bg); color:var(--fg); font-family:"IBM Plex Sans",-apple-system,"Segoe UI",sans-serif; font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased}
+.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+.hint{font-size:12px; color:var(--muted); line-height:1.4}
+button{font:inherit; color:inherit; cursor:pointer}
+input,select,textarea{font:inherit; color:inherit}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:4px}
+[hidden]{display:none!important}
+.wrap{max-width:1180px; margin:0 auto; padding:0 24px 64px}
+.muted{color:var(--muted)}
+
+/* ── KPI / dashboard ── */
+.kpi-row{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; padding-top:18px}
+@media (max-width:1100px){.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:900px){.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.kpi-row{grid-template-columns:1fr}}
+.kpi{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow); min-width:0}
+.kpi .lbl{font-family:"IBM Plex Mono",monospace; font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted)}
+.kpi .val{font-size:28px; font-weight:700; letter-spacing:-.02em; margin-top:4px; line-height:1.1}
+.kpi .sub{font-size:12px; color:var(--muted); margin-top:6px}
+.kpi.crit .val{color:var(--crit)}
+.kpi.warn .val{color:var(--warn)}
+.kpi.ok .val{color:var(--ok)}
+.dash-grid{display:grid; grid-template-columns:1.1fr .9fr; gap:14px; padding-top:14px}
+@media (max-width:880px){.dash-grid{grid-template-columns:1fr}}
+.dash-card{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px 16px; min-width:0}
+.dash-card h3{margin:0 0 10px; font-size:14px; font-weight:600}
+.dash-list{display:grid; gap:8px}
+.dash-item{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel)}
+.dash-item b{font-size:13px}
+.dash-item .meta{font-size:12px; color:var(--muted); margin-top:2px}
+.dash-item .act{margin-left:auto; flex:none}
+.alert-banner{display:flex; align-items:flex-start; gap:12px; padding:12px 14px; border-radius:10px; border:1px solid var(--warn); background:var(--warn-soft); margin-top:14px; font-size:13px}
+.alert-banner b{display:block; margin-bottom:2px}
+.alert-banner .btn{margin-left:auto; flex:none}
+.pagehead{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:6px}
+.pagehead h2{margin:0; font-size:17px; font-weight:600; letter-spacing:-.02em}
+.pagehead .meta{font-size:12px; color:var(--muted)}
+.queue-item{border-left:3px solid var(--line-strong)}
+.queue-item.p1{border-left-color:var(--ok)}
+.queue-item.p2,.queue-item.p3{border-left-color:var(--crit)}
+.score-table{width:100%; border-collapse:collapse; font-size:12.5px}
+.score-table th{text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:10px}
+.score-table td{padding:7px 8px; border-bottom:1px solid var(--line)}
+.score-bar{height:5px; border-radius:3px; background:var(--line); margin-top:4px; overflow:hidden}
+.score-bar i{display:block; height:100%; background:var(--accent); border-radius:3px}
+
+/* ── Login ── */
+.login-shell{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px}
+.login-card{width:100%; max-width:400px; background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:28px}
+.login-card h1{font-family:"IBM Plex Mono",monospace; font-size:18px; letter-spacing:.14em; margin:0 0 4px}
+.login-card h1 .dot{display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--accent); margin-right:9px; vertical-align:1px}
+.login-card p{color:var(--muted); font-size:13px; margin:0 0 20px}
+.login-card .field{margin-bottom:12px}
+.login-card .btn{width:100%; justify-content:center; margin-top:6px}
+.divider{display:flex; align-items:center; gap:10px; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.1em; margin:16px 0}
+.divider::before,.divider::after{content:""; flex:1; height:1px; background:var(--line)}
+
+/* ── Header ── */
+.topbar{position:sticky; top:0; z-index:30; background:color-mix(in srgb,var(--surface) 92%,transparent); backdrop-filter:blur(10px); border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1180px; margin:0 auto; display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:12px 24px}
+.brand{display:flex; flex-direction:column; gap:1px}
+.brand-line{font-family:"IBM Plex Mono",monospace; font-weight:600; letter-spacing:.14em; font-size:15px}
+.brand-line .dot{display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:1px}
+.brand-tag{font-size:11px; color:var(--muted); letter-spacing:.02em; padding-left:17px}
+.status-pills{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.pill-stat{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:4px 11px; font-size:12px; color:var(--muted)}
+.pill-stat b{color:var(--fg)}
+.pill-stat .s-dot{width:7px; height:7px; border-radius:50%; background:var(--ok)}
+.pill-stat.warn .s-dot{background:var(--warn)}
+.pill-stat.crit .s-dot{background:var(--crit)}
+.userbar{margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.avatar{width:32px; height:32px; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line))}
+.user-meta{display:flex; flex-direction:column; gap:0; min-width:0}
+.user-meta .name{font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px}
+.user-meta .role{font-size:11px; color:var(--muted); font-family:"IBM Plex Mono",monospace; text-transform:uppercase; letter-spacing:.06em}
+
+/* ── Tabs ── */
+.tabrow{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding-top:16px}
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--surface)}
+.seg button{border:0; background:transparent; padding:7px 14px; font-size:13px; color:var(--muted); display:inline-flex; gap:6px; align-items:center}
+.seg button[aria-selected="true"]{background:var(--accent); color:var(--on-accent); font-weight:600}
+.seg button .n{font-family:"IBM Plex Mono",monospace; font-size:11px; opacity:.85}
+.search{margin-left:auto; position:relative}
+.search input{border:1px solid var(--line); background:var(--surface); border-radius:10px; padding:7px 12px 7px 30px; width:190px; max-width:46vw}
+.search::before{content:""; position:absolute; left:10px; top:50%; width:14px; height:14px; margin-top:-7px; background:no-repeat center/14px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c8b8b' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.3-4.3'/%3E%3C/svg%3E")}
+
+/* ── Buttons ── */
+.btn{display:inline-flex; align-items:center; justify-content:center; gap:7px; border:1px solid var(--line-strong); background:var(--surface); border-radius:9px; padding:8px 14px; font-size:13px; font-weight:500; text-decoration:none}
+.btn:hover{border-color:var(--accent); color:var(--accent)}
+.btn.primary{background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600}
+.btn.primary:hover{background:var(--accent-strong); border-color:var(--accent-strong); color:var(--on-accent)}
+.btn.crit{background:var(--crit); border-color:var(--crit); color:#fff; font-weight:600}
+.btn.crit:hover{filter:brightness(.92); color:#fff}
+.btn.okline{border-color:var(--ok); color:var(--ok); background:transparent; font-weight:600}
+.btn.okline:hover{background:var(--ok-soft); color:var(--ok)}
+.btn.sm{padding:5px 10px; font-size:12px; border-radius:8px}
+.btn.ghost{border-color:transparent; background:transparent; color:var(--muted)}
+.btn.ghost:hover{color:var(--accent); border-color:transparent}
+.btn:disabled{opacity:.55; cursor:default}
+.btn[aria-pressed="true"]{border-color:var(--accent); color:var(--accent); background:var(--panel)}
+
+/* ── Cards ── */
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:14px; padding-top:14px}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); display:flex; flex-direction:column; min-width:0; overflow:hidden}
+.downband{display:flex; align-items:center; gap:8px; background:var(--crit-soft); color:var(--crit); font-size:12.5px; font-weight:600; padding:7px 14px}
+.downband .dot{width:8px; height:8px; border-radius:50%; background:var(--crit); animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion: reduce){.downband .dot{animation:none}}
+.card-h{display:flex; align-items:flex-start; gap:10px; padding:13px 14px 4px}
+.card-h h3{margin:0; font-size:15.5px; font-weight:600; letter-spacing:-.01em; min-width:0; overflow-wrap:anywhere}
+.card-h .sub{font-size:12.5px; color:var(--muted); margin-top:2px}
+.pill{margin-left:auto; flex:none; font-size:11px; font-weight:700; letter-spacing:.08em; padding:3px 9px; border-radius:999px}
+.pill.up{background:var(--ok-soft); color:var(--ok)}
+.pill.down{background:var(--crit-soft); color:var(--crit)}
+.kv{padding:8px 14px; display:grid; gap:4px; font-size:12.5px}
+.kv .row{display:flex; gap:10px; min-width:0}
+.kv .k{flex:none; width:86px; color:var(--muted); font-family:"IBM Plex Mono",monospace; font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding-top:1px}
+.kv .v{font-family:"IBM Plex Mono",monospace; font-size:12.5px; min-width:0; overflow-wrap:anywhere}
+.tag{display:inline-block; font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:1px}
+.tag.warn{background:var(--warn-soft); color:var(--warn)}
+.tag.crit{background:var(--crit-soft); color:var(--crit)}
+.tag.ok{background:var(--ok-soft); color:var(--ok)}
+.support{padding:2px 14px 6px; font-size:12px; color:var(--muted)}
+.support b{font-weight:600; color:var(--fg)}
+.card-f{margin-top:auto; display:flex; gap:8px; padding:12px 14px 14px; border-top:1px solid var(--line); flex-wrap:wrap}
+
+/* ── Tables ── */
+.sechead{display:flex; align-items:baseline; gap:10px; padding:18px 0 2px; flex-wrap:wrap}
+.sechead h2{margin:0; font-size:15px; font-weight:600}
+.sechead .hint{font-size:12px; color:var(--muted)}
+.tablewrap{overflow-x:auto; margin-top:10px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow)}
+table{border-collapse:collapse; width:100%; min-width:760px; font-size:12.5px}
+th{font-family:"IBM Plex Mono",monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); font-weight:600; white-space:nowrap}
+td{padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+tr:last-child td{border-bottom:0}
+td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowrap}
+.filters{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+
+/* ── Empty ── */
+.empty{border:1px dashed var(--line-strong); border-radius:14px; padding:44px 24px; text-align:center; margin-top:16px; background:var(--panel)}
+.empty h3{margin:14px 0 6px; font-size:16px}
+.empty p{margin:0 auto 16px; color:var(--muted); max-width:440px}
+
+/* ── Modal ── */
+.overlay{position:fixed; inset:0; background:rgba(10,22,24,.55); z-index:60; display:flex; align-items:center; justify-content:center; padding:16px}
+.panel{background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); width:100%; max-width:680px; max-height:calc(100vh - 32px); overflow:auto; padding:18px 18px 16px}
+.panel.wide{max-width:760px}
+.settabs{display:flex; gap:6px; margin:0 0 14px; flex-wrap:wrap}
+.settabs button{border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:6px 12px; font-size:12px; color:var(--muted)}
+.settabs button[aria-selected="true"]{background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600}
+.setpane[hidden]{display:none!important}
+.copyrow{display:flex; gap:8px; align-items:center}
+.copyrow input{flex:1}
+.panel h2{margin:0 0 2px; font-size:16px}
+.panel .psub{color:var(--muted); font-size:12.5px; margin:0 0 14px}
+.pfoot{display:flex; gap:8px; justify-content:flex-end; margin-top:18px; flex-wrap:wrap}
+.pfoot .spacer{margin-right:auto}
+
+/* ── Forms ── */
+.fgrid{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+@media (max-width:560px){.fgrid{grid-template-columns:1fr}}
+.field{display:flex; flex-direction:column; gap:5px; min-width:0}
+.field.wide{grid-column:1/-1}
+.field label{font-family:"IBM Plex Mono",monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted)}
+.field input,.field select,.field textarea{border:1px solid var(--line-strong); background:var(--surface); border-radius:8px; padding:8px 10px; font-size:13.5px; width:100%}
+.field textarea{resize:vertical; min-height:64px}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent); outline:none; box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+
+/* ── Mail / trail ── */
+.ticketline{display:flex; align-items:center; gap:12px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:10px; flex-wrap:wrap}
+.ticketline .ref{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:16px}
+.ticketline .at{color:var(--muted); font-size:12px}
+.ticketline .okflag{margin-left:auto; color:var(--ok); font-weight:600; font-size:12px}
+.mail{border:1px solid var(--line); border-radius:10px; overflow:hidden}
+.mail-h{padding:10px 12px; display:grid; gap:6px; background:var(--panel); border-bottom:1px solid var(--line)}
+.mail-h .row{display:grid; grid-template-columns:52px 1fr; gap:8px; font-size:12.5px; align-items:baseline}
+.mail-h .row .k{font-family:"IBM Plex Mono",monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted)}
+.mail-h input{border:1px solid var(--line-strong); background:var(--surface); border-radius:7px; padding:5px 8px; font-size:12.5px; width:100%}
+.mail-b textarea{border:0; background:transparent; width:100%; min-height:170px; resize:vertical; font-family:"IBM Plex Mono",monospace; font-size:12px; line-height:1.55; padding:10px 12px; color:var(--fg)}
+.noterow{display:flex; gap:8px; margin-top:12px}
+.noterow input{flex:1; border:1px solid var(--line-strong); background:var(--surface); border-radius:8px; padding:8px 10px; font-size:13px; min-width:0}
+.trail{margin-top:16px; border-top:1px solid var(--line); padding-top:12px}
+.trail-h{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px}
+.trail-h h3{margin:0; font-size:13.5px}
+.trail-h .hint{font-size:11.5px; color:var(--muted)}
+.msg{border:1px solid var(--line); border-radius:10px; padding:9px 12px; margin-bottom:8px; background:var(--panel)}
+.msg .mhead{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; font-size:12px}
+.msg .mhead .who{font-weight:600; overflow-wrap:anywhere}
+.msg .mhead .when{margin-left:auto; font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--muted); white-space:nowrap}
+.msg .dir{font-size:10px; font-weight:700; letter-spacing:.06em; padding:1px 7px; border-radius:999px}
+.msg .dir.out{background:var(--ok-soft); color:var(--ok)}
+.msg .dir.in{background:var(--crit-soft); color:var(--crit)}
+.msg .snippet{font-size:12px; color:var(--muted); margin-top:4px; overflow-wrap:anywhere}
+.msg details{margin-top:6px}
+.msg summary{font-size:11.5px; color:var(--accent); cursor:pointer}
+.msg pre{white-space:pre-wrap; word-break:break-word; font-family:"IBM Plex Mono",monospace; font-size:11.5px; margin:8px 0 0; max-height:240px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px}
+.gmresult{margin-top:10px; border:1px solid var(--ok); background:var(--ok-soft); color:var(--ok); border-radius:10px; padding:10px 12px; font-size:12.5px}
+.gmresult a{color:var(--ok); font-weight:600}
+.err{margin-top:10px; border:1px solid var(--crit); background:var(--crit-soft); color:var(--crit); border-radius:10px; padding:10px 12px; font-size:12.5px}
+.histlist{display:grid; border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-top:6px}
+.histlist .hrow{display:flex; gap:10px; align-items:baseline; padding:9px 12px; border-bottom:1px solid var(--line); font-size:12.5px; flex-wrap:wrap}
+.histlist .hrow:last-child{border-bottom:0}
+.histlist .tn{font-family:"IBM Plex Mono",monospace; font-weight:600}
+.histlist .when{color:var(--muted); margin-left:auto; font-family:"IBM Plex Mono",monospace; font-size:11.5px}
+
+/* ── Toast ── */
+#toast{position:fixed; left:50%; transform:translateX(-50%); bottom:18px; z-index:80; display:grid; gap:8px; width:min(440px,calc(100vw - 32px))}
+.toast{background:var(--fg); color:var(--bg); border-radius:10px; padding:10px 14px; font-size:13px; box-shadow:var(--shadow)}
+.toast.err{background:var(--crit); color:#fff}
+.toast.ok{background:var(--accent); color:var(--on-accent)}
+.ccpick{display:flex; flex-wrap:wrap; gap:6px}
+.ccpick .ccbtn{border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:3px 10px; font-size:11px; color:var(--muted)}
+.ccpick .ccbtn.on{border-color:var(--accent); color:var(--accent); font-weight:600}
+.cc-pick-row{align-items:flex-start}
+.cc-pick-row .ccpick{padding-top:4px}
+.tmpl-panel{border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line)); background:var(--accent-soft); border-radius:10px; padding:12px 14px; margin-bottom:12px}
+.tmpl-chips{display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 10px}
+.tmpl-chips button{border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:5px 12px; font-size:12px; color:var(--muted)}
+.tmpl-chips button.on{border-color:var(--accent); color:var(--accent); font-weight:600; background:var(--surface)}
+.tmpl-preview{font-family:"IBM Plex Mono",monospace; font-size:11.5px; line-height:1.5; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:10px 12px; max-height:200px; overflow:auto; white-space:pre-wrap}
+.tmpl-review-check{display:flex; align-items:flex-start; gap:8px; font-size:13px; margin-top:10px; cursor:pointer}
+.tmpl-review-check input{margin-top:3px}
+.review-ro .mail-h input,.review-ro .mail-b textarea{pointer-events:none; opacity:.92; background:var(--panel)}
+.review-sheet .rv{font-size:12.5px; margin-bottom:10px}
+.review-sheet .rv b{display:block; font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:2px}
+.review-sheet pre{white-space:pre-wrap; font-family:"IBM Plex Mono",monospace; font-size:11.5px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:240px; overflow:auto}
+.drawer-backdrop{position:fixed; inset:0; z-index:55; background:rgba(10,22,24,.5); opacity:0; transition:opacity .22s ease; pointer-events:none}
+.drawer-backdrop.show{opacity:1; pointer-events:auto}
+.drawer{position:fixed; top:0; right:0; z-index:56; width:min(540px,100vw); height:100vh; max-height:100dvh; background:var(--surface); border-left:1px solid var(--line); box-shadow:-8px 0 32px rgba(16,36,52,.12); display:flex; flex-direction:column; transform:translateX(100%); transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+.drawer.show{transform:translateX(0)}
+.drawer-head{flex:none; padding:14px 16px 12px; border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--panel) 70%,var(--surface))}
+.drawer-head-top{display:flex; align-items:flex-start; gap:10px}
+.drawer-head-top .grow{flex:1; min-width:0}
+.drawer-close{flex:none; margin:-4px -4px 0 0}
+.drawer-scroll{flex:1; overflow:auto; padding:14px 16px 20px}
+.drawer-foot{flex:none; padding:12px 16px; border-top:1px solid var(--line); background:var(--surface); display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.detail-card{border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; background:var(--panel)}
+.detail-card>h3,.detail-card>h4{margin:0 0 10px; font-size:13px; font-weight:600}
+.detail-card .card-sub{font-size:12px; color:var(--muted); margin:-4px 0 10px}
+.detail-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; font-size:12.5px}
+@media (max-width:480px){.detail-grid{grid-template-columns:1fr}}
+.detail-grid .lbl{font-family:"IBM Plex Mono",monospace; font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:2px}
+.detail-grid .val{overflow-wrap:anywhere}
+.detail-grid .wide{grid-column:1/-1}
+.drawer-badges{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+.complaint-row{cursor:pointer}
+.complaint-row:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.tablewrap.circuits{max-height:calc(100vh - 250px);overflow:auto}
+.tablewrap.circuits th{text-transform:none;letter-spacing:0;font-family:inherit;font-size:12px;color:var(--fg);font-weight:600}
+.tablewrap.circuits td{vertical-align:middle}
+.circuit-row.row-down td{background:color-mix(in srgb,var(--crit) 5%,transparent)}
+.circuit-pager{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.circuit-pager select{font:inherit;font-size:12px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.row-act{font:inherit;font-size:12px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);max-width:150px}
+.circuit-csv-btns{display:flex;gap:8px;flex-wrap:wrap}
+.drawer-compose summary{cursor:pointer; font-weight:600; font-size:13px; padding:4px 0; list-style-position:outside}
+.drawer-compose[open] summary{margin-bottom:10px}
+.loading{display:flex; align-items:center; gap:10px; color:var(--muted); padding:26px 2px; font-size:13px}
+.spinner{width:16px; height:16px; border:2px solid var(--line-strong); border-top-color:var(--accent); border-radius:50%; animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- ── First-time setup (admin only) ── -->
+<div class="login-shell" id="setupView" hidden>
+  <div class="login-card">
+    <h1><span class="dot"></span>LINKDESK</h1>
+    <p>First-time setup: create the administrator account. Gmail, SSO, and other options are under <b>Settings</b> after you sign in.</p>
+    <form id="setupForm">
+      <div class="field"><label for="su-email">Administrator email *</label><input id="su-email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="su-name">Display name</label><input id="su-name" placeholder="Network Ops Admin"></div>
+      <div class="field"><label for="su-pass">Password *</label><input id="su-pass" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="field"><label for="su-pass2">Confirm password *</label><input id="su-pass2" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="err" id="su-err" style="display:none"></div>
+      <button class="btn primary" id="su-submit" type="submit" style="width:100%;margin-top:6px">Create administrator</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Login ── -->
+<div class="login-shell" id="loginView" hidden>
+  <div class="login-card">
+    <h1><span class="dot"></span>LINKDESK</h1>
+    <p class="hint">Enterprise ISP circuit &amp; complaint operations — track links, raise tickets, sync Gmail trails.</p>
+    <form id="loginForm">
+      <div class="field"><label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password" required></div>
+      <button class="btn primary" id="li-btn" type="submit">Sign in</button>
+      <div class="err" id="li-err" style="display:none"></div>
+    </form>
+    <div id="ssoBlock" hidden>
+      <div class="divider">or</div>
+      <button class="btn" id="ssoBtn" style="width:100%">Sign in with company SSO</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── App ── -->
+<div id="appView" hidden>
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="brand">
+        <div class="brand-line"><span class="dot"></span>LINKDESK</div>
+        <div class="brand-tag">ISP operations desk</div>
+      </div>
+      <div class="status-pills" id="headerStatus"></div>
+      <div class="userbar">
+        <button class="btn sm ghost" id="themeBtn" type="button" title="Toggle theme" onclick="toggleTheme()">◐</button>
+        <button class="btn sm ghost" id="settingsBtn" onclick="openSettings()" hidden>Settings</button>
+        <button class="btn sm ghost" id="usersBtn" onclick="openUsers()" hidden>Users</button>
+        <span class="avatar" id="userAvatar" aria-hidden="true"></span>
+        <div class="user-meta"><span class="name" id="userName"></span><span class="role" id="userRole"></span></div>
+        <button class="btn sm" onclick="logout()">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="tabrow">
+      <div class="seg" role="tablist" aria-label="Sections">
+        <button id="tab-overview" role="tab" aria-selected="true" onclick="setTab('overview')">Overview</button>
+        <button id="tab-circuits" role="tab" aria-selected="false" onclick="setTab('circuits')">Circuits</button>
+        <button id="tab-ill" role="tab" aria-selected="false" onclick="setTab('ill')">ILL monitor</button>
+        <button id="tab-complaints" role="tab" aria-selected="false" onclick="setTab('complaints')">Complaints <span class="n" id="openBadge" hidden></span></button>
+      </div>
+      <div class="search" id="circuitSearch"><input id="q" type="search" placeholder="Search site, ISP, account, SM…" aria-label="Search circuits" oninput="state.q=this.value;state.circuitPage=1;renderCircuits()"></div>
+      <div class="search" id="illSearch" style="display:none"><input id="qi" type="search" placeholder="Search ILL site, ISP, ping host…" aria-label="Search ILL links" oninput="state.iq=this.value;state.illPage=1;renderIll()"></div>
+      <div class="filters" id="circuitToolbar" style="margin:0;display:none">
+        <button class="btn sm" data-cf="all" aria-pressed="true" type="button" onclick="setCircuitFilter('all')">All</button>
+        <button class="btn sm" data-cf="down" aria-pressed="false" type="button" onclick="setCircuitFilter('down')">Down only</button>
+        <button class="btn sm" data-cf="up" aria-pressed="false" type="button" onclick="setCircuitFilter('up')">Operational</button>
+        <button class="btn sm" data-cf="vendor" aria-pressed="false" type="button" onclick="setCircuitFilter('vendor')">Vendor managed</button>
+        <button class="btn sm" data-cf="isp" aria-pressed="false" type="button" onclick="setCircuitFilter('isp')">Direct ISP</button>
+      </div>
+      <div class="filters" id="illToolbar" style="margin:0;display:none">
+        <button class="btn sm" data-if="all" aria-pressed="true" type="button" onclick="setIllFilter('all')">All</button>
+        <button class="btn sm" data-if="down" aria-pressed="false" type="button" onclick="setIllFilter('down')">Ping down</button>
+        <button class="btn sm" data-if="up" aria-pressed="false" type="button" onclick="setIllFilter('up')">Ping OK</button>
+        <button class="btn sm" data-if="off" aria-pressed="false" type="button" onclick="setIllFilter('off')">Monitoring off</button>
+      </div>
+      <button class="btn primary" id="addBtn" onclick="openCircuitForm()">+ Add link</button>
+    </div>
+    <div id="adminBanner" hidden></div>
+
+    <div id="loading" class="loading"><span class="spinner"></span>Loading operations data…</div>
+    <main id="view-overview"><div id="overviewBody"></div></main>
+    <main id="view-circuits" hidden>
+      <div class="pagehead">
+        <div><h2>Link inventory</h2><p class="meta" id="circuitMeta">Direct ISP + vendor-managed services (one template)</p></div>
+        <div class="circuit-csv-btns" id="circuitCsvTools">
+          <button class="btn sm" type="button" onclick="openVendorList()">Vendors</button>
+          <button class="btn sm" type="button" onclick="downloadCircuitCsvTemplate()">CSV template</button>
+          <button class="btn sm" type="button" onclick="exportCircuitsCSV()">Export CSV</button>
+          <button class="btn sm" type="button" id="circuitImportBtn" onclick="$('circuitCsvIn').click()" hidden>Import CSV</button>
+          <input type="file" id="circuitCsvIn" accept=".csv,text/csv" hidden>
+        </div>
+      </div>
+      <div id="circuitsBody"></div>
+    </main>
+    <main id="view-ill" hidden>
+      <div class="pagehead">
+        <div><h2>ILL links</h2><p class="meta" id="illMeta">Ping trace · auto-email ISP after 5 minutes down</p></div>
+        <div class="circuit-csv-btns" id="illCsvTools">
+          <button class="btn sm" type="button" onclick="downloadIllCsvTemplate()">CSV template</button>
+          <button class="btn sm" type="button" onclick="exportIllCsv()">Export CSV</button>
+          <button class="btn sm" type="button" id="illImportBtn" onclick="$('illCsvIn').click()" hidden>Import CSV</button>
+          <input type="file" id="illCsvIn" accept=".csv,text/csv" hidden>
+        </div>
+      </div>
+      <div id="illBody"></div>
+    </main>
+    <main id="view-complaints" hidden>
+      <div class="pagehead">
+        <div><h2>Complaint log</h2><p class="meta" id="complaintMeta">Live ticket register</p></div>
+        <div class="search" style="margin-left:0"><input id="qc" type="search" placeholder="Search ticket, site, ISP…" oninput="state.cq=this.value; renderComplaints()"></div>
+      </div>
+      <div class="filters" id="cFilters">
+        <button class="btn sm" data-f="all" aria-pressed="true" onclick="setFilter('all')">All</button>
+        <button class="btn sm" data-f="open" aria-pressed="false" onclick="setFilter('open')">Open</button>
+        <button class="btn sm" data-f="resolved" aria-pressed="false" onclick="setFilter('resolved')">Resolved</button>
+        <button class="btn sm" data-f="mail-await" aria-pressed="false" onclick="setFilter('mail-await')">Awaiting ISP</button>
+        <button class="btn sm" data-f="mail-replied" aria-pressed="false" onclick="setFilter('mail-replied')">ISP replied</button>
+        <button class="btn sm" data-f="sla" aria-pressed="false" onclick="setFilter('sla')">Past SLA</button>
+        <span style="flex:1"></span>
+        <button class="btn sm" onclick="exportComplaintsCSV()">↓ Export CSV</button>
+        <button class="btn sm" onclick="openNewComplaintPick()">+ Log a complaint</button>
+      </div>
+      <div id="complaintsBody"></div>
+    </main>
+  </div>
+</div>
+
+<!-- ── Circuit form ── -->
+<div class="overlay" id="mCircuit" hidden>
+  <div class="panel" role="dialog" aria-modal="true">
+    <h2 id="mC-t">Add circuit</h2>
+    <p class="psub" id="mC-sub">Details your complaint emails will carry — the ISP uses these to find the account.</p>
+    <form id="circuitForm" onsubmit="return saveCircuit(event)">
+      <input type="hidden" id="f-id">
+      <input type="hidden" id="f-kind" value="circuit">
+      <div class="settabs" id="circuitFormTabs" role="tablist">
+        <button type="button" data-ct="link" aria-selected="true" onclick="setCircuitFormTab('link')">Link &amp; ISP</button>
+        <button type="button" data-ct="site" aria-selected="false" onclick="setCircuitFormTab('site')">Site &amp; address</button>
+      </div>
+      <div class="setpane" id="circuitPane-link">
+      <div class="fgrid">
+        <div class="field wide"><label for="f-source">Managed by</label>
+          <select id="f-source" onchange="onCircuitSourceChange()">
+            <option value="isp">Direct ISP (we own the circuit)</option>
+            <option value="vendor">Third-party vendor (MSP links / FW / Wi‑Fi)</option>
+          </select></div>
+        <div class="field"><label for="f-site">Site name *</label><input id="f-site" required placeholder="e.g. HO Bangalore"></div>
+        <div class="field" id="f-isp-wrap"><label for="f-isp">ISP *</label><input id="f-isp" required placeholder="e.g. Airtel, ACT, Jio"></div>
+        <div id="f-vendor-wrap" hidden style="display:contents">
+          <div class="field"><label for="f-vendor">Vendor *</label><select id="f-vendor" onchange="applyVendorContacts()"></select></div>
+          <div class="field"><label for="f-vcat">Service type</label>
+            <select id="f-vcat"><option value="managed_link">Managed WAN link(s)</option><option value="firewall">Firewall</option><option value="wifi">Wi‑Fi</option><option value="other">Other</option></select></div>
+          <div class="field"><label for="f-vlabel">Service label</label><input id="f-vlabel" placeholder="Dual WAN, Branch FW…"></div>
+          <div class="field"><label for="f-vqty">Link / unit count</label><input id="f-vqty" type="number" min="1" max="99" value="1"></div>
+          <div class="field"><label for="f-vbrand">Device brand</label><input id="f-vbrand" placeholder="Fortinet, Meraki…"></div>
+          <div class="field"><label for="f-vmodel">Device model</label><input id="f-vmodel" placeholder="FG-60F, MX68…"></div>
+          <div class="field"><label for="f-vserial">Serial</label><input id="f-vserial"></div>
+        </div>
+        <div class="field"><label for="f-acct" id="f-acct-lbl">Account / customer ID</label><input id="f-acct" placeholder="e.g. 432109876"></div>
+        <div class="field"><label for="f-type">Link type</label>
+          <select id="f-type"><option>Fiber</option><option>Cable</option><option>Wireless (RF)</option><option>Other</option></select></div>
+        <div class="field"><label for="f-plan">Plan name</label><input id="f-plan" placeholder="e.g. Business Fiber 300"></div>
+        <div class="field"><label for="f-bw">Bandwidth (Mbps)</label><input id="f-bw" type="number" min="1" placeholder="300"></div>
+        <div class="field"><label for="f-ip">Static IP / WAN</label><input id="f-ip" placeholder="e.g. 49.36.x.x"></div>
+        <div class="field"><label for="f-cost">Monthly cost (₹)</label><input id="f-cost" type="number" min="0" placeholder="4500"></div>
+        <div class="field"><label for="f-renew">Renewal / expiry date</label><input id="f-renew" type="date"></div>
+        <div class="field"><label for="f-email" id="f-email-lbl">Support email *</label><input id="f-email" type="email" required placeholder="care@isp.com or vendor NOC"></div>
+        <div class="field"><label for="f-phone">Support phone</label><input id="f-phone" placeholder="+91 98xxx xxxxx"></div>
+        <div class="field"><label for="f-esc">Escalation email</label><input id="f-esc" type="email" placeholder="Filled from vendor or ISP"></div>
+        <div class="field wide hint" id="f-vendor-hint" hidden>Pick a vendor to auto-fill support &amp; escalation emails (same as circuit template). Override below if this site uses different contacts.</div>
+      </div>
+      </div>
+      <div class="setpane" id="circuitPane-site" hidden>
+        <div class="fgrid">
+          <div class="field wide"><label for="f-address">Full address</label><textarea id="f-address" placeholder="Store / office address for ISP visits"></textarea></div>
+          <div class="field"><label for="f-sitemail">Site mail ID</label><input id="f-sitemail" type="email" placeholder="store@company.com"></div>
+          <div class="field"><label for="f-smname">SM name</label><input id="f-smname" placeholder="Store / site manager"></div>
+          <div class="field"><label for="f-smphone">SM number</label><input id="f-smphone" placeholder="+91 …"></div>
+          <div class="field wide"><label for="f-notes">Notes</label><textarea id="f-notes" placeholder="Router location, credentials, local contacts…"></textarea></div>
+        </div>
+      </div>
+      <div class="pfoot">
+        <button type="button" class="btn crit sm" id="f-del" onclick="confirmDeleteCircuit()" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" onclick="closeModal('mCircuit')">Cancel</button>
+        <button type="submit" class="btn primary" id="f-save">Save circuit</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── ILL link form ── -->
+<div class="overlay" id="mIll" hidden>
+  <div class="panel" role="dialog" aria-modal="true">
+    <h2 id="mI-t">Add ILL link</h2>
+    <p class="psub">Same circuit-style fields as inventory, plus ping target and <b>From</b> identity for ISP auto-alerts.</p>
+    <form id="illForm" onsubmit="return saveIll(event)">
+      <input type="hidden" id="i-id">
+      <div class="fgrid">
+        <div class="field"><label for="i-site">Site name *</label><input id="i-site" required placeholder="e.g. HO Mumbai ILL"></div>
+        <div class="field"><label for="i-isp">ISP *</label><input id="i-isp" required placeholder="Tata Comm, Airtel…"></div>
+        <div class="field"><label for="i-ping">Ping host / IP *</label><input id="i-ping" required placeholder="WAN IP or ISP gateway"></div>
+        <div class="field"><label for="i-acct">Account / circuit ID</label><input id="i-acct"></div>
+        <div class="field"><label for="i-plan">Plan</label><input id="i-plan" placeholder="ILL 100 Mbps"></div>
+        <div class="field"><label for="i-bw">Bandwidth (Mbps)</label><input id="i-bw" type="number" min="1"></div>
+        <div class="field"><label for="i-email">ISP support email *</label><input id="i-email" type="email" required placeholder="noc@isp.com"></div>
+        <div class="field"><label for="i-phone">Support phone</label><input id="i-phone"></div>
+        <div class="field"><label for="i-esc">Escalation email</label><input id="i-esc" type="email"></div>
+        <div class="field wide hint">Auto-alert email <b>From</b> (shown to ISP). Leave blank to use global SMTP sender from Settings.</div>
+        <div class="field"><label for="i-from-name">Mail from name</label><input id="i-from-name" placeholder="Network Operations"></div>
+        <div class="field"><label for="i-from-email">Mail from email</label><input id="i-from-email" type="email" placeholder="netsoc@company.com"></div>
+        <div class="field wide"><label for="i-address">Address</label><textarea id="i-address"></textarea></div>
+        <div class="field"><label for="i-sitemail">Site mail ID</label><input id="i-sitemail" type="email"></div>
+        <div class="field"><label for="i-smname">SM name</label><input id="i-smname"></div>
+        <div class="field"><label for="i-smphone">SM number</label><input id="i-smphone"></div>
+        <div class="field wide"><label for="i-notes">Notes</label><textarea id="i-notes"></textarea></div>
+        <div class="field"><label for="i-mon">Monitoring</label>
+          <select id="i-mon"><option value="1">On (ping + auto-mail)</option><option value="0">Off</option></select></div>
+      </div>
+      <div class="pfoot">
+        <button type="button" class="btn crit sm" id="i-del" onclick="confirmDeleteIll()" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" onclick="closeModal('mIll')">Cancel</button>
+        <button type="submit" class="btn primary" id="i-save">Save ILL link</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="overlay" id="mIllTrace" hidden>
+  <div class="panel wide" role="dialog" aria-modal="true">
+    <h2 id="mIt-t">Ping trace</h2>
+    <p class="psub" id="mIt-sub"></p>
+    <div id="mIt-body" class="tablewrap"></div>
+    <div class="pfoot">
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick="closeModal('mIllTrace')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Vendor company ── -->
+<div class="overlay" id="mVendorCo" hidden>
+  <div class="panel" role="dialog" aria-modal="true">
+    <h2 id="mV-t">Add vendor</h2>
+    <p class="psub">MSPs and partners who manage links, Fortinet/Meraki, or site Wi‑Fi for you.</p>
+    <form id="vendorCoForm" onsubmit="return saveVendorCo(event)">
+      <input type="hidden" id="v-id">
+      <div class="fgrid">
+        <div class="field wide"><label for="v-name">Vendor name *</label><input id="v-name" required placeholder="e.g. Netsol, Spectra MSP"></div>
+        <div class="field"><label for="v-email">Complaint / NOC email *</label><input id="v-email" type="email" required placeholder="noc@vendor.com"></div>
+        <div class="field"><label for="v-esc">Escalation email</label><input id="v-esc" type="email" placeholder="escalation@vendor.com"></div>
+        <div class="field"><label for="v-phone">Support phone</label><input id="v-phone" placeholder="+91 …"></div>
+        <div class="field"><label for="v-am">Account manager</label><input id="v-am" placeholder="Name"></div>
+        <div class="field wide"><label for="v-portal">Portal / ticket URL</label><input id="v-portal" placeholder="https://…"></div>
+        <div class="field wide"><label for="v-notes">Notes</label><textarea id="v-notes" placeholder="Contract id, SLAs, escalation path…"></textarea></div>
+      </div>
+      <div class="pfoot">
+        <button type="button" class="btn crit sm" id="v-del" onclick="confirmDeleteVendor()" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" onclick="closeModal('mVendorCo')">Cancel</button>
+        <button type="submit" class="btn primary">Save vendor</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── Vendor list picker ── -->
+<div class="overlay" id="mVendorList" hidden>
+  <div class="panel" role="dialog" aria-modal="true">
+    <h2>Vendor directory</h2>
+    <p class="psub">Companies that operate managed services on your sites.</p>
+    <div id="vendorListBody" class="dash-list" style="max-height:360px;overflow:auto"></div>
+    <div class="pfoot">
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick="closeModal('mVendorList')">Close</button>
+      <button type="button" class="btn primary" id="vendorListAdd" onclick="openVendorCoForm()">New vendor</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Complaint side drawer ── -->
+<div class="drawer-backdrop" id="drawerBackdrop" hidden onclick="closeComplaintDrawer()"></div>
+<aside class="drawer" id="complaintDrawer" hidden aria-label="Complaint details">
+  <header class="drawer-head">
+    <div class="drawer-head-top">
+      <div class="grow">
+        <div class="ticketline" style="margin:0;background:transparent;border:0;padding:0">
+          <span class="ref" id="mComp-ref">CMP-…</span>
+        </div>
+        <p class="psub" id="mComp-line" style="margin:6px 0 0"></p>
+        <div id="drawer-badges" class="drawer-badges"></div>
+      </div>
+      <button type="button" class="btn sm ghost drawer-close" onclick="closeComplaintDrawer()" aria-label="Close">✕</button>
+    </div>
+    <p class="hint" id="mComp-at" style="margin:8px 0 0"></p>
+  </header>
+  <div class="drawer-scroll">
+    <div class="detail-card" id="drawer-summary"></div>
+    <div class="detail-card" id="drawer-circuit">
+      <h4 id="drawer-source-title">Link &amp; site</h4>
+      <p class="card-sub" id="drawer-source-sub">Circuit registered in LinkDesk</p>
+      <div id="drawer-circuit-body" class="detail-grid"></div>
+    </div>
+    <div class="detail-card" id="drawer-portal-log" hidden>
+      <h4>Portal mail log</h4>
+      <p class="card-sub">SMTP sends and auto-sync events</p>
+      <pre id="mComp-activity-pre" style="white-space:pre-wrap;font-family:'IBM Plex Mono',monospace;font-size:11.5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:140px;overflow:auto"></pre>
+    </div>
+    <div class="detail-card">
+      <div class="trail-h" style="margin-bottom:8px">
+        <h4 style="margin:0">Mail history</h4>
+        <span style="flex:1"></span>
+        <button class="btn sm" type="button" id="mComp-sync" onclick="syncTrail()">↻ Sync Gmail</button>
+      </div>
+      <p class="hint" id="mComp-trailHint" style="margin:0 0 10px"></p>
+      <div id="mComp-trail"></div>
+    </div>
+    <details class="detail-card drawer-compose" id="drawer-compose-wrap">
+      <summary>Send email to ISP</summary>
+      <div id="mComp-mailBlock" style="margin-top:10px">
+        <div class="tmpl-panel" id="mComp-tmplPanel">
+          <div class="trail-h" style="margin-bottom:0"><h3 style="font-size:12px;margin:0">Template review</h3></div>
+          <div class="tmpl-chips" id="mComp-tmplChips" role="group" aria-label="Email templates"></div>
+          <div class="tmpl-preview" id="mComp-tmplPreview" aria-live="polite"></div>
+          <label class="tmpl-review-check"><input type="checkbox" id="mComp-reviewed" onchange="onMailReviewedChange()"> I have reviewed this email and recipients look correct</label>
+        </div>
+        <div class="mail" id="mComp-compose" style="margin-top:10px">
+          <div class="mail-h">
+            <div class="row"><span class="k">To</span><input id="mComp-to" aria-label="To" oninput="onMailFieldsEdited()"></div>
+            <div class="row"><span class="k">Cc</span><input id="mComp-cc" aria-label="Cc" placeholder="Comma-separated" oninput="onMailFieldsEdited()"></div>
+            <div class="row cc-pick-row"><span class="k">Quick CC</span><div id="mComp-ccPick" class="ccpick"></div></div>
+            <div class="row"><span class="k">Subject</span><input id="mComp-subj" aria-label="Subject" oninput="onMailFieldsEdited()"></div>
+          </div>
+          <div class="mail-b"><textarea id="mComp-body" aria-label="Email body" oninput="onMailFieldsEdited()"></textarea></div>
+        </div>
+      </div>
+      <div id="mComp-result" style="margin-top:10px"></div>
+      <div class="noterow" style="margin-top:10px">
+        <input id="mComp-note" placeholder="Internal note — traceroute, router status…">
+        <button class="btn sm" type="button" id="mComp-noteSave" onclick="saveNote()">Save</button>
+      </div>
+    </details>
+  </div>
+  <footer class="drawer-foot">
+    <span id="mComp-logged" class="hint" style="flex:1;min-width:120px"></span>
+    <button class="btn sm" type="button" id="mComp-esc" onclick="escalateComplaintMail()" hidden>Escalation → To</button>
+    <button class="btn sm" type="button" onclick="copyEmail()">Copy</button>
+    <a class="btn sm" id="mComp-mailto" href="#">Mail app</a>
+    <button class="btn primary sm" type="button" id="mComp-send" onclick="openSendReview()" disabled>Review &amp; send</button>
+    <button class="btn sm" type="button" id="drawer-resolve" onclick="drawerResolve()" hidden>Resolve</button>
+    <button class="btn sm" type="button" onclick="closeComplaintDrawer()">Close</button>
+  </footer>
+</aside>
+
+<!-- ── History / picker ── -->
+<div class="overlay" id="mMailReview" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="mReview-t">
+    <h2 id="mReview-t">Confirm send to ISP</h2>
+    <p class="psub">Last check before your mail server sends this complaint.</p>
+    <div class="review-sheet" id="mReview-body"></div>
+    <div class="pfoot">
+      <button type="button" class="btn" onclick="closeModal('mMailReview')">Back to edit</button>
+      <button type="button" class="btn primary" id="mReview-confirm" onclick="confirmSendComplaintMail()">Send via mail server</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="mHist" hidden>
+  <div class="panel" role="dialog" aria-modal="true">
+    <h2 id="mHist-t">Complaint history</h2>
+    <p class="psub" id="mHist-sub"></p>
+    <div class="histlist" id="mHist-list"></div>
+    <div class="pfoot"><span class="spacer"></span><button class="btn primary" onclick="closeModal('mHist')">Close</button></div>
+  </div>
+</div>
+
+<!-- ── Gmail ── -->
+<div class="overlay" id="mGmail" hidden>
+  <div class="panel wide" role="dialog" aria-modal="true">
+    <h2>App settings</h2>
+    <p class="psub">Public URL, Gmail mail-trail sync, and company SSO — all stored in the database.</p>
+    <div id="mGmail-body"></div>
+    <div class="pfoot"><span class="spacer"></span><button class="btn primary" onclick="closeModal('mGmail')">Close</button></div>
+  </div>
+</div>
+
+<!-- ── Users ── -->
+<div class="overlay" id="mUsers" hidden>
+  <div class="panel" role="dialog" aria-modal="true">
+    <h2>Users</h2>
+    <p class="psub">Local accounts and SSO users. Admins manage access; operators handle circuits and complaints; viewers read only.</p>
+    <div id="mUsers-list"></div>
+    <h3 style="font-size:13px; margin:18px 0 8px">Add a local user</h3>
+    <form id="userForm" onsubmit="return addUser(event)">
+      <div class="fgrid">
+        <div class="field"><label for="u-email">Email *</label><input id="u-email" type="email" required></div>
+        <div class="field"><label for="u-name">Name</label><input id="u-name"></div>
+        <div class="field"><label for="u-role">Role</label>
+          <select id="u-role"><option value="operator">operator</option><option value="viewer">viewer</option><option value="admin">admin</option></select></div>
+        <div class="field"><label for="u-pass">Password *</label><input id="u-pass" type="password" minlength="8" required placeholder="min 8 characters" autocomplete="new-password"></div>
+      </div>
+      <div class="pfoot"><span class="spacer"></span><button class="btn primary" type="submit">Add user</button></div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad2=n=>String(n).padStart(2,"0");
+const CIRCUIT_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","link_type","plan","bandwidth_mbps","ip_address","monthly_cost","renewal_date","support_email","support_phone","escalation_email","notes","vendor_name","service_category","service_label","link_count","device_brand","device_model","device_serial","vendor_ref"];
+const ILL_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","plan","bandwidth_mbps","ping_host","support_email","support_phone","escalation_email","mail_from_name","mail_from_email","notes"];
+const TAB_STORAGE_KEY="linkdesk-tab";
+const VALID_TABS=new Set(["overview","circuits","ill","complaints"]);
+const VENDOR_CAT_LABEL={managed_link:"Managed link",firewall:"Firewall",wifi:"Wi‑Fi",other:"Other"};
+function loadSavedTab(){
+  try{const t=localStorage.getItem(TAB_STORAGE_KEY);if(t&&VALID_TABS.has(t))return t;}catch(e){}
+  return "overview";
+}
+function saveTab(t){try{if(VALID_TABS.has(t))localStorage.setItem(TAB_STORAGE_KEY,t);}catch(e){}}
+const state={user:null,circuits:[],vendors:[],vendorAssets:[],illLinks:[],complaints:[],mail:{},gmail:{},ops:{slaTargetHours:4,bccGmailOnSend:true},analytics:null,config:{},integrationSettings:null,tab:loadSavedTab(),q:"",iq:"",vq:"",cq:"",filter:"all",circuitFilter:"all",illFilter:"all",vendorFilter:"all",circuitPage:1,circuitPageSize:100,illPage:1,illPageSize:100,vendorPage:1,vendorPageSize:100,complaintId:null,mailTemplateKey:null,mailTemplates:[],suggestedBaseUrl:null,lastRefresh:null,settingsTab:"general"};
+function userInitials(u){const n=String(u?.name||u?.email||"?").trim();const p=n.split(/\s+/);return p.length>=2?(p[0][0]+p[p.length-1][0]).toUpperCase():n.slice(0,2).toUpperCase();}
+function initTheme(){const s=localStorage.getItem("linkdesk-theme");if(s)document.documentElement.setAttribute("data-theme",s);}
+function toggleTheme(){const cur=document.documentElement.getAttribute("data-theme");const prefers=window.matchMedia("(prefers-color-scheme:dark)").matches;const isDark=cur==="dark"||(cur!=="light"&&prefers);const next=isDark?"light":"dark";document.documentElement.setAttribute("data-theme",next);localStorage.setItem("linkdesk-theme",next);}
+function copyText(t){navigator.clipboard.writeText(t).then(()=>toast("Copied to clipboard","ok")).catch(()=>toast("Could not copy","err"));}
+function metrics(){const total=state.circuits.length;const down=state.circuits.filter(c=>c.downSince).length;const open=state.complaints.filter(c=>c.status==="open").length;const exp=state.circuits.filter(c=>{const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).length;const cost=state.circuits.reduce((s,c)=>s+(Number(c.monthlyCost)||0),0);return{total,down,up:total-down,open,exp,cost};}
+const isAdmin=()=>state.user&&state.user.role==="admin";
+const canWrite=()=>state.user&&state.user.role!=="viewer";
+
+const fmtT=iso=>new Date(iso).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const fmtDT=iso=>new Date(iso).toLocaleString([],{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+const fmtD=iso=>new Date(iso+"T00:00:00").toLocaleDateString([],{day:"2-digit",month:"short",year:"numeric"});
+function dur(ms){if(ms<0)ms=0;const m=Math.floor(ms/60000),h=Math.floor(m/60),d=Math.floor(h/24);if(d)return d+"d "+(h%24)+"h";if(h)return h+"h "+pad2(m%60)+"m";return m+"m";}
+const since=iso=>dur(Date.now()-new Date(iso).getTime());
+function daysLeft(dateStr){if(!dateStr)return null;const t=new Date(dateStr+"T23:59:59").getTime();return Math.ceil((t-Date.now())/86400000);}
+function renewTag(d){const n=daysLeft(d);if(n===null)return "";if(n<0)return `<span class="tag crit">expired</span>`;if(n<=7)return `<span class="tag crit">${n===0?"expires today":"in "+n+"d"}</span>`;if(n<=30)return `<span class="tag warn">in ${n}d</span>`;return "";}
+function mailBadge(c){
+  const s=c.mailStatus||"none";
+  if(s==="isp_replied"){
+    const tip=c.lastMailSnippet?` title="${esc(c.lastMailSnippet)}"`:"";
+    const when=c.lastMailAt?`<br><span class="muted" style="font-size:11px">${esc(fmtDT(c.lastMailAt))}</span>`:"";
+    return `<span class="tag ok"${tip}>ISP replied</span>${when}`;
+  }
+  if(s==="awaiting_isp")return `<span class="tag warn">Awaiting ISP</span>`;
+  if(c.gmailSyncedAt)return `<span class="tag">No Gmail thread</span>`;
+  return `<span class="muted">Not synced</span>`;
+}
+
+function toast(msg,tone){const t=document.createElement("div");t.className="toast"+(tone?" "+tone:"");t.textContent=msg;$("toast").appendChild(t);setTimeout(()=>t.remove(),4500);}
+function openModal(id){$(id).hidden=false;const f=$(id).querySelector("input,textarea,select,button");if(f)f.focus();}
+function closeModal(id){$(id).hidden=true;$(id).querySelectorAll(".gmresult,.err").forEach(e=>e.remove());}
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape")return;
+  if(!$("complaintDrawer").hidden)closeComplaintDrawer();
+  ["mMailReview","mCircuit","mIll","mIllTrace","mHist","mGmail","mUsers","mVendorCo","mVendorList"].forEach(m=>{if(!$(m).hidden)closeModal(m);});
+});
+function openComplaintDrawer(){
+  $("drawerBackdrop").hidden=false;
+  $("complaintDrawer").hidden=false;
+  requestAnimationFrame(()=>{
+    $("drawerBackdrop").classList.add("show");
+    $("complaintDrawer").classList.add("show");
+  });
+  document.body.style.overflow="hidden";
+}
+function closeComplaintDrawer(){
+  $("complaintDrawer").classList.remove("show");
+  $("drawerBackdrop").classList.remove("show");
+  setTimeout(()=>{
+    if(!$("complaintDrawer").classList.contains("show")){
+      $("complaintDrawer").hidden=true;
+      $("drawerBackdrop").hidden=true;
+      document.body.style.overflow="";
+    }
+  },240);
+}
+function detailCell(label,val,wide){
+  if(val===undefined||val===null||val==="")return "";
+  return `<div class="${wide?"wide":""}"><div class="lbl">${esc(label)}</div><div class="val">${esc(val)}</div></div>`;
+}
+function renderDrawerSummary(cmp,c,a){
+  const open=cmp.status==="open";
+  const durText=open?since(cmp.raisedAt):(cmp.resolvedAt?dur(new Date(cmp.resolvedAt).getTime()-new Date(cmp.raisedAt).getTime()):"—");
+  $("drawer-summary").innerHTML=`
+    <h4>Complaint</h4>
+    <div class="detail-grid">
+      ${detailCell("Issue",cmp.issueType||"Link down")}
+      ${detailCell("Status",open?"Open":"Resolved")}
+      ${detailCell("Raised",fmtDT(cmp.raisedAt))}
+      ${detailCell(open?"Open for":"Resolution time",durText)}
+      ${detailCell("Track ID",cmp.mailTrackId)}
+      ${detailCell("Mail",String(cmp.mailStatus||"none").replace(/_/g," "))}
+      ${cmp.notes?detailCell("Note",cmp.notes,true):""}
+    </div>`;
+  $("drawer-badges").innerHTML=[
+    open?`<span class="tag crit">open</span>`:`<span class="tag ok">resolved</span>`,
+    mailBadge(cmp),
+    c?(c.downSince?`<span class="tag crit">link down</span>`:`<span class="tag ok">link up</span>`):"",
+    a?(a.downSince?`<span class="tag crit">service down</span>`:`<span class="tag ok">service up</span>`):""
+  ].filter(Boolean).join("");
+}
+function renderDrawerCircuit(c,cmp,a){
+  const body=$("drawer-circuit-body");
+  const title=$("drawer-source-title");
+  const sub=$("drawer-source-sub");
+  if(a){
+    if(title)title.textContent="Third-party service";
+    if(sub)sub.textContent=(VENDOR_CAT_LABEL[a.category]||a.category)+" · "+(a.vendorName||cmp.isp);
+    const planA=[a.plan,a.bandwidthMbps?a.bandwidthMbps+" Mbps":""].filter(Boolean).join(" · ");
+    const dev=[a.deviceBrand,a.deviceModel].filter(Boolean).join(" ");
+    body.innerHTML=[
+      detailCell("Vendor",a.vendorName||cmp.isp),detailCell("Site",a.site),
+      detailCell("Type",VENDOR_CAT_LABEL[a.category]||a.category),detailCell("Service",a.label||"—"),
+      a.quantity>1?detailCell("Count",String(a.quantity)):"",
+      dev?detailCell("Device",dev+(a.deviceSerial?" · S/N "+a.deviceSerial:"")):"",
+      detailCell("Vendor ref",a.vendorRef),detailCell("Plan",planA||""),
+      detailCell("Site email",a.siteEmail),detailCell("SM",a.smName?a.smName+(a.smPhone?" · "+a.smPhone:""):""),
+      a.address?detailCell("Address",a.address,true):"",
+      detailCell("Support",a.supportEmail),detailCell("Phone",a.supportPhone),
+      detailCell("Escalation",a.escalationEmail)
+    ].filter(Boolean).join("");
+    return;
+  }
+  if(title){title.textContent="Link & site";if(sub)sub.textContent="Circuit registered in LinkDesk";}
+  if(!c){
+    body.innerHTML=`<p class="hint">Record removed — snapshot: ${esc(cmp.site)} / ${esc(cmp.isp)}</p>`;
+    return;
+  }
+  const plan=[c.plan,c.bandwidthMbps?c.bandwidthMbps+" Mbps":"",c.linkType].filter(Boolean).join(" · ");
+  body.innerHTML=[
+    detailCell("Site",c.site),detailCell("ISP",c.isp),
+    detailCell("Account ID",c.accountId),detailCell("Plan",plan),
+    detailCell("Static IP",c.ipAddress),detailCell("Renewal",c.renewalDate?fmtD(c.renewalDate):""),
+    detailCell("Site email",c.siteEmail),detailCell("SM",c.smName?c.smName+(c.smPhone?" · "+c.smPhone:""):""),
+    c.address?detailCell("Address",c.address,true):"",
+    detailCell("ISP support",c.supportEmail),detailCell("ISP phone",c.supportPhone),
+    detailCell("Escalation",c.escalationEmail)
+  ].filter(Boolean).join("");
+}
+async function drawerResolve(){
+  const id=state.complaintId;
+  if(!id)return;
+  try{
+    await api("/api/complaints/"+id,{method:"PATCH",body:{status:"resolved"}});
+    toast("Complaint resolved","ok");
+    closeComplaintDrawer();
+    await refresh();
+  }catch(e){toast("Could not resolve: "+e.message,"err");}
+}
+
+async function api(path,opts={}){
+  const res=await fetch(path,{method:opts.method||"GET",headers:{"Content-Type":"application/json"},body:opts.body?JSON.stringify(opts.body):undefined});
+  const data=await res.json().catch(()=>({}));
+  const setupPaths=["/api/setup/status","/api/setup"];
+  if(res.status===401&&!setupPaths.includes(path)&&path!=="/api/auth/login"){showLogin();throw new Error("auth");}
+  if(!res.ok)throw new Error(data.error||res.statusText);
+  return data;
+}
+
+/* ── setup ── */
+function showSetup(suggestedUrl){
+  state.suggestedBaseUrl=suggestedUrl||location.origin.replace(/\/$/,"");
+  $("setupView").hidden=false;$("loginView").hidden=true;$("appView").hidden=true;
+  $("su-err").style.display="none";
+}
+$("setupForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if($("su-pass").value!==$("su-pass2").value){const el=$("su-err");el.textContent="Passwords do not match";el.style.display="block";return;}
+  const btn=$("su-submit");btn.disabled=true;btn.textContent="Creating…";$("su-err").style.display="none";
+  try{
+    const {user}=await api("/api/setup",{method:"POST",body:{
+      baseUrl:state.suggestedBaseUrl,
+      admin:{email:$("su-email").value.trim(),name:$("su-name").value.trim(),password:$("su-pass").value}
+    }});
+    state.user=user;state.config=await api("/api/auth/config");
+    $("setupView").hidden=true;await enterApp();
+    toast("Administrator created — open Settings to configure Gmail and SSO","ok");
+  }catch(err){const el=$("su-err");el.textContent=err.message;el.style.display="block";}
+  finally{btn.disabled=false;btn.textContent="Create administrator";}
+});
+
+/* ── auth ── */
+async function boot(){
+  initTheme();
+  const setup=await fetch("/api/setup/status").then(r=>r.json()).catch(()=>({needsSetup:false}));
+  if(setup.needsSetup){showSetup(setup.suggestedBaseUrl);return;}
+  state.suggestedBaseUrl=setup.suggestedBaseUrl;
+  state.config=await api("/api/auth/config").catch(()=>({}));
+  const params=new URLSearchParams(location.search);
+  if(params.get("gmail")==="connected")toast("Gmail connected","ok");
+  if(params.get("gmail")==="error")toast("Gmail connection failed: "+(params.get("message")||""),"err");
+  if(params.get("gmail"))history.replaceState(null,"","/");
+  try{const {user}=await api("/api/auth/me");state.user=user;await enterApp();}catch(e){showLogin();}
+}
+function showLogin(){
+  $("setupView").hidden=true;
+  $("loginView").hidden=false; $("appView").hidden=true;
+  $("ssoBlock").hidden=!state.config.oidcEnabled;
+  if(state.config.oidcLabel)$("ssoBtn").textContent=state.config.oidcLabel;
+}
+$("loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const btn=$("li-btn");btn.disabled=true;btn.textContent="Signing in…";
+  $("li-err").style.display="none";
+  try{
+    const {user}=await api("/api/auth/login",{method:"POST",body:{email:$("li-email").value.trim(),password:$("li-pass").value}});
+    state.user=user;$("li-pass").value="";
+    await enterApp();
+  }catch(err){const el=$("li-err");el.textContent=err.message;el.style.display="block";}
+  finally{btn.disabled=false;btn.textContent="Sign in";}
+});
+$("ssoBtn").addEventListener("click",()=>{location.href="/api/auth/oidc/login";});
+async function logout(){await api("/api/auth/logout",{method:"POST"}).catch(()=>{});location.reload();}
+
+/* ── app shell ── */
+let pollTimer=null;
+async function enterApp(){
+  initTheme();
+  $("loginView").hidden=true;$("appView").hidden=false;
+  $("userName").textContent=state.user.name||state.user.email;
+  $("userRole").textContent=state.user.role;
+  $("userAvatar").textContent=userInitials(state.user);
+  $("settingsBtn").hidden=!isAdmin();$("usersBtn").hidden=!isAdmin();
+  setTab(state.tab||loadSavedTab());
+  await refresh();
+  $("loading").hidden=true;
+  if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden)refresh().catch(()=>{});},10000);
+}
+async function refresh(){
+  const data=await api("/api/bootstrap");
+  state.user=data.user;state.circuits=data.circuits;state.vendors=data.vendors||[];state.vendorAssets=data.vendorAssets||[];state.illLinks=data.illLinks||[];
+  state.complaints=data.complaints;state.mail=data.mail||{};state.gmail=data.gmail;
+  state.ops=data.ops||state.ops;state.analytics=data.analytics||null;
+  state.lastRefresh=new Date();
+  renderAll();
+}
+function renderAll(){renderHeaderStatus();renderAdminBanner();renderOverview();renderCircuits();renderIll();renderComplaints();}
+function setTab(t){
+  if(!VALID_TABS.has(t))t="overview";
+  state.tab=t;
+  saveTab(t);
+  $("view-overview").hidden=t!=="overview";
+  $("view-circuits").hidden=t!=="circuits";
+  $("view-ill").hidden=t!=="ill";
+  $("view-complaints").hidden=t!=="complaints";
+  ["overview","circuits","ill","complaints"].forEach(id=>{const el=$(`tab-${id}`);if(el)el.setAttribute("aria-selected",String(t===id));});
+  const onCircuits=t==="circuits";
+  const onIll=t==="ill";
+  $("circuitSearch").style.display=onCircuits?"block":"none";
+  $("circuitToolbar").style.display=onCircuits?"flex":"none";
+  $("illSearch").style.display=onIll?"block":"none";
+  $("illToolbar").style.display=onIll?"flex":"none";
+  const add=$("addBtn");
+  if(onCircuits&&canWrite()){add.textContent="+ Add link";add.onclick=()=>openCircuitForm();add.style.display="inline-flex";}
+  else if(onIll&&canWrite()){add.textContent="+ Add ILL";add.onclick=()=>openIllForm();add.style.display="inline-flex";}
+  else add.style.display="none";
+  const imp=$("circuitImportBtn");if(imp)imp.hidden=!onCircuits||!canWrite();
+  const illImp=$("illImportBtn");if(illImp)illImp.hidden=!onIll||!canWrite();
+  const vListAdd=$("vendorListAdd");if(vListAdd)vListAdd.hidden=!canWrite();
+}
+function setCircuitFormTab(t){
+  document.querySelectorAll("#circuitFormTabs [data-ct]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.ct===t)));
+  $("circuitPane-link").hidden=t!=="link";
+  $("circuitPane-site").hidden=t!=="site";
+}
+function setFilter(f){state.filter=f;document.querySelectorAll("#cFilters [data-f]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.f===f)));renderComplaints();}
+function setCircuitFilter(f){state.circuitFilter=f;state.circuitPage=1;document.querySelectorAll("#circuitToolbar [data-cf]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.cf===f)));renderCircuits();}
+function setCircuitPage(p){state.circuitPage=Math.max(1,p);renderCircuits();}
+function setCircuitPageSize(n){state.circuitPageSize=Math.max(25,Math.min(500,Number(n)||100));state.circuitPage=1;renderCircuits();}
+
+function renderHeaderStatus(){
+  const m=metrics();
+  const pill=(cls,label,val)=>`<span class="pill-stat ${cls||""}"><span class="s-dot"></span>${label} <b>${val}</b></span>`;
+  const syncMin=state.gmail?.autoSyncIntervalMs?Math.round(state.gmail.autoSyncIntervalMs/60000):5;
+  const gmailPill=state.gmail?.connected?pill("","Gmail sync",syncMin+"m"):"";
+  const sla=state.analytics?.slaBreachCount||0;
+  $("headerStatus").innerHTML=[
+    pill("", "Links", m.total),
+    pill(m.down?"crit":"", "Down", m.down),
+    pill(m.open?"warn":"", "Open tickets", m.open),
+    sla?pill("crit","Past SLA",sla):"",
+    gmailPill
+  ].join("");
+  const ob=$("openBadge");if(m.open){ob.hidden=false;ob.textContent=m.open;}else ob.hidden=true;
+  if(state.lastRefresh&&$("complaintMeta"))$("complaintMeta").textContent=`${state.complaints.length} total · updated ${fmtT(state.lastRefresh.toISOString())}`;
+}
+
+function renderAdminBanner(){
+  const box=$("adminBanner");if(!box)return;
+  if(!isAdmin()){box.hidden=true;return;}
+  const needSmtp=!state.mail?.smtpConfigured;
+  const needGmail=!state.gmail?.configured;
+  if(!needSmtp&&!needGmail){box.hidden=true;return;}
+  box.hidden=false;
+  const parts=[];
+  if(needSmtp)parts.push("SMTP mail server for <b>sending</b> complaints to ISPs");
+  if(needGmail)parts.push("Gmail (read-only) for <b>fetching ISP replies</b>");
+  box.innerHTML=`<div class="alert-banner"><div><b>Mail setup incomplete</b><span class="hint">Configure ${parts.join(" and ")} under Settings.</span></div><button class="btn sm primary" type="button" onclick="openSettings('${needSmtp?'smtp':'gmail'}')">Open Settings</button></div>`;
+}
+
+function renderOverview(){
+  const el=$("overviewBody");if(!el)return;
+  const m=metrics();
+  const a=state.analytics||{};
+  const slaH=a.slaTargetHours||state.ops?.slaTargetHours||4;
+  const mttr=a.mttrMs!=null?dur(a.mttrMs):"—";
+  const openList=state.complaints.filter(c=>c.status==="open").sort((a,b)=>String(b.raisedAt).localeCompare(String(a.raisedAt))).slice(0,6);
+  const downList=state.circuits.filter(c=>c.downSince).slice(0,6);
+  const renewSoon=state.circuits.filter(c=>{const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).sort((a,b)=>daysLeft(a.renewalDate)-daysLeft(b.renewalDate)).slice(0,5);
+  const kpi=(cls,lbl,val,sub)=>`<div class="kpi ${cls||""}"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
+  const queue=(a.actionQueue||[]);
+  const queueHtml=queue.length?queue.map(q=>`<div class="dash-item queue-item p${q.priority}"><div><b>${esc(q.ticket)}</b> <span class="tag ${q.slaBreached?"crit":"warn"}" style="margin-left:4px">${esc(q.reason)}</span>
+    <div class="meta">${esc(q.site)} · ${esc(q.isp)} · open ${esc(dur(q.ageMs))}</div></div>
+    <div class="act"><button class="btn sm" type="button" onclick="openComplaint('${esc(q.id)}')">Work</button></div></div>`).join(""):`<p class="hint">No urgent actions — inbox is under control.</p>`;
+  const maxRaised=Math.max(1,...(a.ispScorecard||[]).map(r=>r.raised30d));
+  const scoreHtml=(a.ispScorecard||[]).length?`<table class="score-table"><thead><tr><th>ISP</th><th>Open</th><th>30d</th><th>Avg fix</th></tr></thead><tbody>${
+    (a.ispScorecard||[]).map(r=>{const pct=Math.round((r.raised30d/maxRaised)*100);
+    return `<tr><td><b>${esc(r.isp)}</b><div class="score-bar"><i style="width:${pct}%"></i></div></td><td class="mono">${r.open}</td><td class="mono">${r.raised30d}</td><td class="mono">${r.avgResolveMs!=null?esc(dur(r.avgResolveMs)):"—"}</td></tr>`;}).join("")
+  }</tbody></table>`:`<p class="hint">Raise complaints to build ISP reliability scorecards.</p>`;
+  const openItems=openList.map(c=>`<div class="dash-item"><div><b>${esc(c.ticket)}</b><div class="meta">${esc(c.site)} · ${esc(c.issueType||"Link down")} · ${mailBadge(c).replace(/<[^>]+>/g," ").trim()}</div></div>
+    <div class="act"><button class="btn sm" type="button" onclick="openComplaint('${esc(c.id)}')">Open</button></div></div>`).join("");
+  const downItems=downList.map(c=>`<div class="dash-item"><div><b>${esc(c.site)}</b><div class="meta">${esc(c.isp)} · down ${esc(since(c.downSince))}</div></div>
+    ${canWrite()?`<div class="act"><button class="btn sm crit" type="button" onclick="raiseComplaint('${esc(c.id)}','Link down')">Escalate</button></div>`:""}</div>`).join("");
+  el.innerHTML=`
+    <div class="pagehead"><div><h2>Operations command center</h2><p class="meta">Link health · SLA (${slaH}h) · Gmail mail trail · ISP accountability</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${canWrite()&&state.gmail?.connected?`<button class="btn sm" type="button" onclick="syncAll()">↻ Sync Gmail now</button>`:""}
+        ${canWrite()?`<button class="btn primary sm" type="button" onclick="setTab('circuits');openCircuitForm()">+ Add circuit</button>`:""}
+      </div></div>
+    <div class="kpi-row">
+      ${kpi(m.down?"crit":"","Links down",m.down,"of "+m.total+" monitored")}
+      ${kpi(a.slaBreachCount?"crit":"","Past SLA",a.slaBreachCount||0,"open over "+slaH+"h")}
+      ${kpi("","MTTR (90d)",mttr,"mean time to resolve")}
+      ${kpi(a.ispRepliedOpen?"ok":"","ISP replied",a.ispRepliedOpen||0,"need your confirmation")}
+      ${kpi("","30d volume",a.raised30d||0,(a.resolved30d||0)+" resolved")}
+    </div>
+    <div class="dash-grid">
+      <div class="dash-card"><h3>Action queue</h3><div class="dash-list">${queueHtml}</div>
+        ${queue.length?`<div style="margin-top:10px"><button class="btn sm" type="button" onclick="setTab('complaints');setFilter('open')">All open tickets</button></div>`:""}
+      </div>
+      <div class="dash-card"><h3>ISP scorecard (30 days)</h3>${scoreHtml}</div>
+    </div>
+    <div class="dash-grid" style="padding-top:14px">
+      <div class="dash-card"><h3>Open complaints</h3><div class="dash-list">${openList.length?openItems:'<p class="hint">No open tickets.</p>'}</div></div>
+      <div class="dash-card"><h3>Links currently down</h3><div class="dash-list">${downList.length?downItems:'<p class="hint">No circuits marked down.</p>'}</div></div>
+    </div>
+    ${renewSoon.length?`<div class="dash-card" style="margin-top:14px"><h3>Upcoming renewals</h3><div class="dash-list">${renewSoon.map(c=>'<div class="dash-item"><b>'+esc(c.site)+'</b><div class="meta">'+esc(c.isp)+" · "+esc(fmtD(c.renewalDate))+" "+renewTag(c.renewalDate)+'</div></div>').join("")}</div></div>`:""}`;
+}
+
+function vendorSupportEmail(a){
+  const v=state.vendors.find(x=>x.id===a.vendorId);
+  return a.supportEmail||v?.supportEmail||"";
+}
+function inventoryItems(){
+  const circuits=state.circuits.map(c=>({...c,_kind:"circuit"}));
+  const vendor=state.vendorAssets.map(a=>({
+    id:a.id,_kind:"vendor",downSince:a.downSince,site:a.site,address:a.address,siteEmail:a.siteEmail,
+    smName:a.smName,smPhone:a.smPhone,accountId:a.vendorRef,plan:a.plan,bandwidthMbps:a.bandwidthMbps,
+    supportEmail:vendorSupportEmail(a),vendorName:a.vendorName,category:a.category,label:a.label,
+    quantity:a.quantity,deviceBrand:a.deviceBrand,deviceModel:a.deviceModel,vendorId:a.vendorId
+  }));
+  return circuits.concat(vendor);
+}
+function circuitFiltered(){
+  const q=state.q.trim().toLowerCase();
+  return inventoryItems().slice().sort((a,b)=>{
+    const ad=a.downSince?1:0,bd=b.downSince?1:0;if(bd!==ad)return bd-ad;
+    return String(a.site||"").localeCompare(String(b.site||""));
+  }).filter(row=>{
+    if(state.circuitFilter==="down"&&!row.downSince)return false;
+    if(state.circuitFilter==="up"&&row.downSince)return false;
+    if(state.circuitFilter==="vendor"&&row._kind!=="vendor")return false;
+    if(state.circuitFilter==="isp"&&row._kind!=="circuit")return false;
+    if(!q)return true;
+    const hay=(row.site+" "+(row.isp||row.vendorName||"")+" "+(row.accountId||"")+" "+(row.address||"")+" "+(row.siteEmail||"")+" "+(row.smName||"")+" "+(row.deviceBrand||"")+" "+(row.label||"")).toLowerCase();
+    return hay.includes(q);
+  });
+}
+function renderCircuits(){
+  const body=$("circuitsBody");
+  const list=circuitFiltered();
+  const total=inventoryItems().length;
+  const cm=$("circuitMeta");
+  if(cm)cm.textContent=total?`${total} links & vendor services · ${state.vendors.length} vendor(s)`:"Import CSV template or add links";
+  if(!total){
+    body.innerHTML=`<div class="empty"><h3>No inventory yet</h3><p>Use the same CSV template for direct ISP circuits and vendor-managed rows (<code>vendor_name</code> column). Or add from the form — pick vendor to auto-fill NOC &amp; escalation emails.</p>
+      ${canWrite()?`<button class="btn primary" onclick="downloadCircuitCsvTemplate()">CSV template</button> <button class="btn" onclick="openVendorCoForm()">Add vendor</button> <button class="btn" onclick="openCircuitForm()">Add link</button>`:`<p>Ask an operator or admin to import.</p>`}</div>`;
+    return;
+  }
+  if(!list.length){body.innerHTML=`<div class="empty"><h3>No matching rows</h3><p>Adjust search or filters.</p></div>`;return;}
+  const pageSize=state.circuitPageSize||100;
+  const pages=Math.max(1,Math.ceil(list.length/pageSize));
+  if(state.circuitPage>pages)state.circuitPage=pages;
+  const start=(state.circuitPage-1)*pageSize;
+  const page=list.slice(start,start+pageSize);
+  const openNFor=(row)=>row._kind==="vendor"
+    ?state.complaints.filter(x=>x.vendorAssetId===row.id&&x.status==="open").length
+    :state.complaints.filter(x=>x.circuitId===row.id&&x.status==="open").length;
+  const downN=list.filter(c=>c.downSince).length;
+  const upN=list.length-downN;
+  if(cm)cm.textContent=`${list.length.toLocaleString()} shown · ${downN} down · ${upN} up`;
+  body.innerHTML=`<div class="tablewrap circuits"><table>
+    <thead><tr>
+      <th>Status</th><th>Site</th><th>Provider</th><th>Ref</th><th>Plan</th><th>Site contact</th><th>Support</th><th>Actions</th>
+    </tr></thead>
+    <tbody>${page.map(r=>inventoryTableRow(r,openNFor(r))).join("")}</tbody>
+  </table></div>
+  <div class="circuit-pager">
+    <span>${start+1}–${Math.min(start+pageSize,list.length)} of ${list.length.toLocaleString()}</span>
+    <button class="btn sm" type="button" ${state.circuitPage<=1?"disabled":""} onclick="setCircuitPage(${state.circuitPage-1})">Previous</button>
+    <button class="btn sm" type="button" ${state.circuitPage>=pages?"disabled":""} onclick="setCircuitPage(${state.circuitPage+1})">Next</button>
+    <span style="flex:1"></span>
+    <label>Rows
+      <select onchange="setCircuitPageSize(this.value)">
+        <option value="50" ${pageSize===50?"selected":""}>50</option>
+        <option value="100" ${pageSize===100?"selected":""}>100</option>
+        <option value="200" ${pageSize===200?"selected":""}>200</option>
+        <option value="500" ${pageSize===500?"selected":""}>500</option>
+      </select>
+    </label>
+  </div>`;
+}
+function illIsDown(l){return l.lastPingOk===false;}
+function illFiltered(){
+  const q=state.iq.trim().toLowerCase();
+  return (state.illLinks||[]).slice().sort((a,b)=>{
+    const ad=illIsDown(a)?1:0,bd=illIsDown(b)?1:0;if(bd!==ad)return bd-ad;
+    return String(a.site||"").localeCompare(String(b.site||""));
+  }).filter(l=>{
+    if(state.illFilter==="down"&&!illIsDown(l))return false;
+    if(state.illFilter==="up"&&(illIsDown(l)||l.lastPingOk!==true))return false;
+    if(state.illFilter==="off"&&l.monitoringEnabled!==false&&l.monitoringEnabled!==0)return false;
+    if(!q)return true;
+    const hay=(l.site+" "+l.isp+" "+(l.accountId||"")+" "+l.pingHost+" "+(l.address||"")).toLowerCase();
+    return hay.includes(q);
+  });
+}
+function setIllFilter(f){state.illFilter=f;state.illPage=1;document.querySelectorAll("#illToolbar [data-if]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.if===f)));renderIll();}
+function setIllPage(p){state.illPage=Math.max(1,p);renderIll();}
+function illRowAction(sel,id){
+  const v=sel.value;sel.selectedIndex=0;if(!v)return;
+  if(v==="trace")openIllPingTrace(id);
+  else if(v==="ping")runIllPingNow(id);
+  else if(v==="edit")openIllForm(id);
+}
+function renderIll(){
+  const body=$("illBody");if(!body)return;
+  const list=illFiltered();
+  const total=(state.illLinks||[]).length;
+  const meta=$("illMeta");
+  const smtpOk=state.mail?.smtpConfigured;
+  if(meta)meta.textContent=total
+    ?`${total} ILL link(s) · ping every ~60s · ISP mail after 5 min down${smtpOk?"":" · configure SMTP in Settings"}`
+    :"Import CSV template or add ILL links (circuit-style + ping host + mail From)";
+  if(!total){
+    body.innerHTML=`<div class="empty"><h3>No ILL links yet</h3><p>Separate from general inventory: ping the WAN/gateway and auto-email the ISP if down 5+ minutes. Set <code>mail_from_name</code> / <code>mail_from_email</code> in CSV or form for the sender shown to ISP.</p>
+      ${canWrite()?`<button class="btn primary" onclick="downloadIllCsvTemplate()">CSV template</button> <button class="btn" onclick="openIllForm()">Add ILL link</button>`:`<p>Ask an operator or admin to add links.</p>`}</div>`;
+    return;
+  }
+  if(!list.length){body.innerHTML=`<div class="empty"><h3>No matching ILL links</h3><p>Adjust search or filters.</p></div>`;return;}
+  const pageSize=state.illPageSize||100;
+  const pages=Math.max(1,Math.ceil(list.length/pageSize));
+  if(state.illPage>pages)state.illPage=pages;
+  const start=(state.illPage-1)*pageSize;
+  const page=list.slice(start,start+pageSize);
+  const downN=list.filter(illIsDown).length;
+  body.innerHTML=`<div class="tablewrap circuits"><table>
+    <thead><tr>
+      <th>Ping</th><th>Site</th><th>ISP</th><th>Target</th><th>Plan</th><th>Mail from</th><th>ISP mail</th><th>Actions</th>
+    </tr></thead>
+    <tbody>${page.map(l=>{
+      const down=illIsDown(l);
+      const monOff=l.monitoringEnabled===false||l.monitoringEnabled===0;
+      const pingCell=monOff?`<span class="tag">monitor off</span>`
+        :l.lastPingOk===null?`<span class="muted">pending</span>`
+        :down?`<span class="tag crit">fail</span><br><span class="muted" style="font-size:11px" data-dur="${esc(l.downSince||l.lastPingAt||"")}">${l.downSince?esc(since(l.downSince)):"—"}</span>${l.alertSentAt?`<br><span class="tag warn" style="font-size:11px">alert sent</span>`:""}`
+        :`<span class="tag ok">${l.lastRttMs!=null?l.lastRttMs+" ms":"ok"}</span><br><span class="muted" style="font-size:11px">${l.lastPingAt?esc(fmtT(l.lastPingAt)):""}</span>`;
+      const planBits=[l.plan,l.bandwidthMbps?l.bandwidthMbps+" Mbps":null].filter(Boolean).join(" · ");
+      const fromBits=[l.mailFromName,l.mailFromEmail].filter(Boolean).join("<br>")||`<span class="muted">SMTP default</span>`;
+      const opts=['<option value="">Choose…</option>','<option value="trace">Ping trace</option>'];
+      if(canWrite())opts.push('<option value="ping">Ping now</option>','<option value="edit">Edit</option>');
+      return `<tr class="circuit-row ${down?"row-down":""}">
+        <td style="white-space:nowrap">${pingCell}</td>
+        <td><b>${esc(l.site)}</b>${l.accountId?`<br><span class="muted" style="font-size:11px">${esc(l.accountId)}</span>`:""}</td>
+        <td>${esc(l.isp)}</td>
+        <td><code style="font-size:12px">${esc(l.pingHost)}</code></td>
+        <td>${esc(planBits)||"—"}</td>
+        <td style="font-size:12px">${fromBits}</td>
+        <td style="font-size:12px">${esc(l.supportEmail||"—")}</td>
+        <td><select class="act-sel" aria-label="Actions" onchange="illRowAction(this,'${esc(l.id)}')">${opts.join("")}</select></td>
+      </tr>`;
+    }).join("")}</tbody>
+  </table></div>
+  <div class="circuit-pager">
+    <span>${start+1}–${Math.min(start+pageSize,list.length)} of ${list.length.toLocaleString()} · ${downN} ping down</span>
+    <button class="btn sm" type="button" ${state.illPage<=1?"disabled":""} onclick="setIllPage(${state.illPage-1})">Previous</button>
+    <button class="btn sm" type="button" ${state.illPage>=pages?"disabled":""} onclick="setIllPage(${state.illPage+1})">Next</button>
+  </div>`;
+}
+function openIllForm(id){
+  const l=id?(state.illLinks||[]).find(x=>x.id===id):null;
+  $("i-id").value=l?l.id:"";
+  $("mI-t").textContent=l?"Edit ILL link":"Add ILL link";
+  $("i-del").hidden=!l||!isAdmin();
+  const set=(el,v)=>{const e=$(el);if(e)e.value=v??"";};
+  set("i-site",l?.site);set("i-isp",l?.isp);set("i-ping",l?.pingHost);set("i-acct",l?.accountId);
+  set("i-plan",l?.plan);set("i-bw",l?.bandwidthMbps??"");set("i-email",l?.supportEmail);
+  set("i-phone",l?.supportPhone);set("i-esc",l?.escalationEmail);
+  set("i-from-name",l?.mailFromName);set("i-from-email",l?.mailFromEmail);
+  set("i-address",l?.address);set("i-sitemail",l?.siteEmail);set("i-smname",l?.smName);
+  set("i-smphone",l?.smPhone);set("i-notes",l?.notes);
+  $("i-mon").value=l&&(l.monitoringEnabled===false||l.monitoringEnabled===0)?"0":"1";
+  openModal("mIll");
+}
+async function saveIll(ev){
+  ev.preventDefault();
+  const id=$("i-id").value;
+  const body={
+    site:$("i-site").value.trim(),isp:$("i-isp").value.trim(),pingHost:$("i-ping").value.trim(),
+    accountId:$("i-acct").value.trim(),plan:$("i-plan").value.trim(),
+    bandwidthMbps:$("i-bw").value?$("i-bw").value:null,
+    supportEmail:$("i-email").value.trim(),supportPhone:$("i-phone").value.trim(),
+    escalationEmail:$("i-esc").value.trim(),mailFromName:$("i-from-name").value.trim(),
+    mailFromEmail:$("i-from-email").value.trim(),address:$("i-address").value.trim(),
+    siteEmail:$("i-sitemail").value.trim(),smName:$("i-smname").value.trim(),
+    smPhone:$("i-smphone").value.trim(),notes:$("i-notes").value.trim(),
+    monitoringEnabled:$("i-mon").value==="1"
+  };
+  try{
+    if(id)await api("/api/ill-links/"+id,{method:"PUT",body});
+    else await api("/api/ill-links",{method:"POST",body});
+    toast("ILL link saved","ok");closeModal("mIll");await refresh();
+  }catch(e){toast(e.message,"err");}
+  return false;
+}
+async function confirmDeleteIll(){
+  const id=$("i-id").value;if(!id||!confirm("Delete this ILL link?"))return;
+  try{await api("/api/ill-links/"+id,{method:"DELETE"});toast("Deleted");closeModal("mIll");await refresh();}catch(e){toast(e.message,"err");}
+}
+async function runIllPingNow(id){
+  try{toast("Pinging…","ok");const r=await api("/api/ill-links/"+id+"/ping",{method:"POST"});
+    toast(r.result?.ok?"Ping OK":"Ping failed","ok");await refresh();
+  }catch(e){toast(e.message,"err");}
+}
+async function openIllPingTrace(id){
+  const l=(state.illLinks||[]).find(x=>x.id===id);
+  $("mIt-t").textContent=l?`Ping trace — ${l.site}`:"Ping trace";
+  $("mIt-sub").textContent=l?`${l.pingHost} · ${l.isp}`:"";
+  $("mIt-body").innerHTML=`<p class="hint"><span class="spinner"></span> Loading…</p>`;
+  openModal("mIllTrace");
+  try{
+    const r=await api("/api/ill-links/"+id+"/ping-log?limit=80");
+    const logs=r.logs||[];
+  if(!logs.length){$("mIt-body").innerHTML=`<p class="hint">No probes yet. Wait for the monitor or use Ping now.</p>`;return;}
+    $("mIt-body").innerHTML=`<table><thead><tr><th>Time</th><th>Result</th><th>RTT</th><th>Detail</th></tr></thead><tbody>
+      ${logs.map(x=>`<tr><td>${esc(fmtDT(x.checkedAt))}</td><td>${x.ok?'<span class="tag ok">ok</span>':'<span class="tag crit">fail</span>'}</td><td>${x.rttMs!=null?x.rttMs+" ms":"—"}</td><td class="muted" style="font-size:12px">${esc(x.error||"")}</td></tr>`).join("")}
+    </tbody></table>`;
+  }catch(e){$("mIt-body").innerHTML=`<p class="err">${esc(e.message)}</p>`;}
+}
+function downloadIllCsvTemplate(){
+  const sample=["HO Mumbai ILL","BKC Mumbai","ho@company.com","Ravi","919876543210","Tata Comm","ILL-77821","ILL 100 Mbps","100","203.0.113.10","noc@isp.example","1800-000","escalation@isp.example","Network Operations","netsoc@company.com","Auto-mail after 5 min down"];
+  downloadCsv([ILL_CSV_HEADERS,sample],"linkdesk-ill-template.csv");
+  toast("ILL template downloaded","ok");
+}
+function exportIllCsv(){
+  const rows=[ILL_CSV_HEADERS];
+  illFiltered().forEach(l=>rows.push([
+    l.site,l.address||"",l.siteEmail||"",l.smName||"",l.smPhone||"",l.isp,l.accountId||"",l.plan||"",
+    l.bandwidthMbps??"",l.pingHost||"",l.supportEmail||"",l.supportPhone||"",l.escalationEmail||"",
+    l.mailFromName||"",l.mailFromEmail||"",l.notes||""
+  ]));
+  downloadCsv(rows,"linkdesk-ill-"+new Date().toISOString().slice(0,10)+".csv");
+}
+async function importIllCsv(file){
+  if(!file)return;
+  const text=await file.text();
+  const rows=parseCsvText(text);
+  if(!rows.length){toast("CSV has no data rows","err");return;}
+  const upsert=confirm("Import "+rows.length.toLocaleString()+" ILL row(s).\n\nOK = update existing (same site + ISP + ping host)\nCancel = create only");
+  const mode=upsert?"upsert":"create_only";
+  try{
+    const r=await api("/api/ill-links/import",{method:"POST",body:{rows,mode}});
+    const errs=(r.errors||[]).length;
+    toast(`ILL import: ${r.created||0} created, ${r.updated||0} updated`+(errs?`, ${errs} errors`:""),errs?"err":"ok");
+    await refresh();
+  }catch(e){toast("Import failed: "+e.message,"err");}
+  $("illCsvIn").value="";
+}
+$("illCsvIn")?.addEventListener("change",e=>{const f=e.target.files?.[0];if(f)importIllCsv(f);});
+function inventoryRowAction(sel,kind,id){
+  const v=sel.value;sel.selectedIndex=0;if(!v)return;
+  if(kind==="vendor")vendorRowAction(v,id);
+  else{
+    if(v==="down")raiseComplaint(id,"Link down");
+    else if(v==="restore")markRestored(id);
+    else if(v==="other")raiseComplaintPick(id);
+    else if(v==="history")openHistory(id);
+    else if(v==="edit")openCircuitForm(id);
+    else if(v==="escalate")raiseComplaint(id,"Link down");
+  }
+}
+function inventoryActionOptions(row,down){
+  const parts=['<option value="">Choose…</option>'];
+  if(canWrite()){
+    if(down)parts.push('<option value="restore">Mark restored</option>');
+    else parts.push(row._kind==="vendor"?'<option value="down">Report service down</option>':'<option value="down">Report link down</option>');
+    if(row._kind==="vendor")parts.push('<option value="unreach">Device unreachable</option>');
+    else if(down)parts.push('<option value="escalate">Escalate</option>');
+    parts.push('<option value="other">Other issue…</option>');
+  }
+  parts.push('<option value="history">Complaint history</option>');
+  if(canWrite())parts.push('<option value="edit">Edit</option>');
+  return parts.join("");
+}
+function inventoryTableRow(row,openN){
+  const id=row.id,down=!!row.downSince,kind=row._kind;
+  const planBits=[row.plan,row.bandwidthMbps?row.bandwidthMbps+" Mbps":null].filter(Boolean).join(" · ");
+  const sm=row.smName?(row.smName+(row.smPhone?" · "+row.smPhone:"")):"";
+  const provider=kind==="vendor"
+    ?`${esc(row.vendorName||"")} <span class="tag">vendor</span><br><span class="muted" style="font-size:11px">${esc(VENDOR_CAT_LABEL[row.category]||"")}${row.label?" · "+esc(row.label):""}</span>`
+    :`${esc(row.isp)}${row.linkType?`<br><span class="muted" style="font-size:11px">${esc(row.linkType)}</span>`:""}`;
+  const status=down
+    ?`<span class="tag crit">down</span><br><span class="muted" style="font-size:11px" data-dur="${esc(row.downSince)}">${esc(since(row.downSince))}</span>`
+    :`<span class="tag ok">up</span>${openN?`<br><span class="muted" style="font-size:11px">${openN} open</span>`:""}`;
+  return `<tr class="circuit-row ${down?"row-down":""}">
+    <td style="white-space:nowrap">${status}</td>
+    <td><b>${esc(row.site)}</b>${row.address?`<br><span class="muted" style="font-size:11px">${esc(String(row.address).slice(0,80))}${String(row.address).length>80?"…":""}</span>`:""}</td>
+    <td>${provider}</td>
+    <td class="mono">${esc(row.accountId||"—")}</td>
+    <td>${planBits?esc(planBits):`<span class="muted">—</span>`}</td>
+    <td style="font-size:12px">${row.siteEmail?esc(row.siteEmail):"<span class='muted'>—</span>"}${sm?`<br><span class="muted" style="font-size:11px">${esc(sm)}</span>`:""}</td>
+    <td style="font-size:12px" class="mono">${esc(row.supportEmail||"—")}</td>
+    <td><select class="row-act" onchange="inventoryRowAction(this,'${kind}','${esc(id)}')">${inventoryActionOptions(row,down)}</select></td>
+  </tr>`;
+}
+function fillVendorSelect(selId,selected){
+  const sel=$(selId);if(!sel)return;
+  const opts=state.vendors.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  sel.innerHTML=opts.length?opts.map(v=>`<option value="${esc(v.id)}" ${v.id===selected?"selected":""}>${esc(v.name)}</option>`).join(""):"<option value=\"\">Add a vendor first</option>";
+}
+function vendorRowAction(v,id){
+  if(v==="down")raiseVendorComplaint(id,"Service down");
+  else if(v==="unreach")raiseVendorComplaint(id,"Device unreachable");
+  else if(v==="restore")markVendorRestored(id);
+  else if(v==="other")raiseVendorComplaintPick(id);
+  else if(v==="history")openVendorHistory(id);
+  else if(v==="edit")openCircuitForm(id);
+}
+function applyVendorContacts(){
+  const v=state.vendors.find(x=>x.id===$("f-vendor").value);
+  if(!v)return;
+  $("f-email").value=v.supportEmail||"";
+  $("f-phone").value=v.supportPhone||"";
+  $("f-esc").value=v.escalationEmail||"";
+}
+function onCircuitSourceChange(){
+  const vendor=$("f-source").value==="vendor";
+  $("f-kind").value=vendor?"vendor":"circuit";
+  $("f-isp-wrap").hidden=vendor;
+  const vw=$("f-vendor-wrap");if(vw)vw.hidden=!vendor;
+  $("f-vendor-hint").hidden=!vendor;
+  const isp=$("f-isp");isp.required=!vendor;
+  $("f-acct-lbl").textContent=vendor?"Vendor contract ref":"Account / customer ID";
+  ["f-type","f-ip","f-cost","f-renew"].forEach(id=>{const el=$(id);if(el?.closest(".field"))el.closest(".field").hidden=vendor;});
+  if(vendor){
+    fillVendorSelect("f-vendor",$("f-vendor").value||null);
+    if(!$("f-vendor").value&&state.vendors[0]){$("f-vendor").value=state.vendors[0].id;applyVendorContacts();}
+    $("mC-sub").textContent="Pick vendor — complaint & escalation emails fill automatically (same as circuit template).";
+  }else $("mC-sub").textContent="Direct ISP link — site address and ISP contacts for complaint emails.";
+}
+function openVendorList(){
+  const box=$("vendorListBody");
+  if(!state.vendors.length){
+    box.innerHTML=`<p class="hint">No vendors yet.${canWrite()?" Click New vendor to add one.":""}</p>`;
+  }else{
+    box.innerHTML=state.vendors.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(v=>`
+      <div class="dash-item" style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1"><b>${esc(v.name)}</b>
+          <div class="meta">${esc(v.supportEmail||"no email")}${v.supportPhone?" · "+esc(v.supportPhone):""}</div></div>
+        ${canWrite()?`<button class="btn sm" type="button" onclick="openVendorCoForm('${esc(v.id)}')">Edit</button>`:""}
+      </div>`).join("");
+  }
+  openModal("mVendorList");
+}
+function openVendorCoForm(id){
+  closeModal("mVendorList");
+  $("vendorCoForm").reset();
+  $("v-del").hidden=!id||!isAdmin();
+  $("mV-t").textContent=id?"Edit vendor":"Add vendor";
+  if(id){
+    const v=state.vendors.find(x=>x.id===id);if(!v)return;
+    $("v-id").value=v.id;$("v-name").value=v.name||"";
+    $("v-email").value=v.supportEmail||"";$("v-esc").value=v.escalationEmail||"";
+    $("v-phone").value=v.supportPhone||"";
+    $("v-am").value=v.accountManager||"";$("v-portal").value=v.portalUrl||"";
+    $("v-notes").value=v.notes||"";
+  }else $("v-id").value="";
+  openModal("mVendorCo");
+}
+async function saveVendorCo(e){
+  e.preventDefault();
+  const id=$("v-id").value;
+  const body={name:$("v-name").value.trim(),supportEmail:$("v-email").value.trim(),escalationEmail:$("v-esc").value.trim(),
+    supportPhone:$("v-phone").value.trim(),
+    accountManager:$("v-am").value.trim(),portalUrl:$("v-portal").value.trim(),notes:$("v-notes").value.trim()};
+  try{
+    if(id)await api("/api/vendors/"+id,{method:"PUT",body});
+    else await api("/api/vendors",{method:"POST",body});
+    closeModal("mVendorCo");toast("Vendor saved","ok");await refresh();
+  }catch(err){toast(err.message,"err");}
+  return false;
+}
+function confirmDeleteVendor(){
+  const id=$("v-id").value;if(!id||!confirm("Delete vendor and all managed services under them?"))return;
+  api("/api/vendors/"+id,{method:"DELETE"}).then(()=>{closeModal("mVendorCo");toast("Vendor deleted");refresh();})
+    .catch(e=>toast(e.message,"err"));
+}
+async function markVendorRestored(id){
+  try{await api("/api/vendor-assets/"+id+"/restore",{method:"POST"});toast("Marked restored","ok");await refresh();}
+  catch(e){toast(e.message,"err");}
+}
+async function raiseVendorComplaint(id,issueType){
+  try{
+    const {complaint}=await api("/api/complaints",{method:"POST",body:{vendorAssetId:id,issueType}});
+    await refresh();openComplaint(complaint.id);toast("Complaint logged — "+complaint.ticket,"ok");
+  }catch(e){toast("Could not raise complaint: "+e.message,"err");}
+}
+function raiseVendorComplaintPick(id){
+  const a=state.vendorAssets.find(x=>x.id===id);if(!a)return;
+  const types=["Service down","Device unreachable","Slow / poor performance","Wi‑Fi issue","Configuration request","Other"];
+  $("mHist-t").textContent="Log complaint — "+a.site;
+  $("mHist-sub").textContent=(a.vendorName||"")+" · "+(VENDOR_CAT_LABEL[a.category]||"");
+  $("mHist-list").innerHTML=types.map(t=>`<button class="hrow" style="width:100%;text-align:left;background:none;border:0;cursor:pointer" onclick="raiseVendorComplaint('${esc(id)}','${esc(t)}');closeModal('mHist')"><span class="tn">${esc(t)}</span><span class="when">→</span></button>`).join("");
+  openModal("mHist");
+}
+function openVendorHistory(id){
+  const a=state.vendorAssets.find(x=>x.id===id);if(!a)return;
+  $("mHist-t").textContent="History — "+a.site;
+  const cmp=state.complaints.filter(x=>x.vendorAssetId===id).sort((a,b)=>String(b.raisedAt||"").localeCompare(String(a.raisedAt||"")));
+  $("mHist-sub").textContent=cmp.length?cmp.length+" complaint(s)":"No complaints yet";
+  $("mHist-list").innerHTML=cmp.length?cmp.map(o=>{
+    const dl=o.resolvedAt?dur(new Date(o.resolvedAt).getTime()-new Date(o.raisedAt).getTime()):since(o.raisedAt)+" (open)";
+    return `<button type="button" class="hrow" style="width:100%;text-align:left;background:var(--panel);cursor:pointer;border:0;border-bottom:1px solid var(--line)" onclick="openComplaint('${esc(o.id)}')"><span class="tn">${esc(o.ticket)}</span><span>${esc(o.issueType)}</span><span class="when">${esc(fmtDT(o.raisedAt))} · ${esc(dl)}</span></button>`;
+  }).join(""):"No complaints yet.";
+  openModal("mHist");
+}
+
+function complaintFiltered(){
+  const q=state.cq.trim().toLowerCase();
+  let list=state.complaints.slice().sort((a,b)=>String(b.raisedAt||"").localeCompare(String(a.raisedAt||"")));
+  const slaMs=(state.ops?.slaTargetHours||4)*3600000;
+  const now=Date.now();
+  if(state.filter==="open")list=list.filter(c=>c.status==="open");
+  if(state.filter==="resolved")list=list.filter(c=>c.status!=="open");
+  if(state.filter==="mail-await")list=list.filter(c=>c.status==="open"&&c.mailStatus==="awaiting_isp");
+  if(state.filter==="mail-replied")list=list.filter(c=>c.status==="open"&&c.mailStatus==="isp_replied");
+  if(state.filter==="sla")list=list.filter(c=>c.status==="open"&&(now-new Date(c.raisedAt).getTime())>slaMs);
+  if(q)list=list.filter(c=>{
+    const hay=(c.ticket+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
+    return hay.includes(q);
+  });
+  return list;
+}
+function renderComplaints(){
+  const body=$("complaintsBody");
+  if(!state.complaints.length){body.innerHTML=`<div class="empty" style="padding:28px 24px"><h3>No complaints yet</h3><p>When a link goes down, hit <b>Report down</b> on its card — the ticket lands here with a reference number you can quote to the ISP.</p></div>`;return;}
+  const list=complaintFiltered();
+  if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
+  body.innerHTML=`<div class="tablewrap"><table>
+    <thead><tr><th>Ticket</th><th>Site / ISP</th><th>Issue</th><th>Raised</th><th>Status</th><th>Gmail trail</th><th>Downtime</th><th></th></tr></thead>
+    <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
+}
+function rowHTML(c){
+  const resolved=c.status!=="open";
+  const dl=resolved&&c.resolvedAt?dur(new Date(c.resolvedAt).getTime()-new Date(c.raisedAt).getTime()):null;
+  const circ=c.circuitId?state.circuits.find(x=>x.id===c.circuitId):null;
+  const va=c.vendorAssetId?state.vendorAssets.find(x=>x.id===c.vendorAssetId):null;
+  const stillDown=!resolved&&((circ?!!circ.downSince:false)||(va?!!va.downSince:false));
+  return `<tr class="complaint-row" onclick="openComplaint('${esc(c.id)}')">
+    <td class="tn">${esc(c.ticket||"—")}${c.mailTrackId?`<br><span class="muted" style="font-size:11px">${esc(c.mailTrackId)}</span>`:""}</td>
+    <td><b>${esc(c.site||"—")}</b><br><span class="muted">${esc(c.isp||"")}${c.accountId?" · "+esc(c.accountId):""}</span>${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</td>
+    <td>${esc(c.issueType||"Link down")}${c.notes?`<br><span class="muted">${esc(String(c.notes).slice(0,90))}${String(c.notes).length>90?"…":""}</span>`:""}</td>
+    <td class="mono" style="white-space:nowrap">${esc(fmtDT(c.raisedAt))}</td>
+    <td>${resolved?`<span class="tag ok">resolved</span>`:`<span class="tag crit">open</span>`}</td>
+    <td>${mailBadge(c)}${c.lastMailSnippet?`<br><span class="muted" style="font-size:11px;max-width:220px;display:inline-block">${esc(String(c.lastMailSnippet).slice(0,72))}${String(c.lastMailSnippet).length>72?"…":""}</span>`:""}</td>
+    <td style="white-space:nowrap">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>${stillDown?"":" <span style='color:var(--ok)'>(link back)</span>"}`}</td>
+    <td style="white-space:nowrap;text-align:right">
+      <button class="btn sm ghost" onclick="event.stopPropagation();openComplaint('${esc(c.id)}')">Open</button>
+      ${canWrite()&&!resolved?`<button class="btn sm okline" onclick="event.stopPropagation();resolveComplaint('${esc(c.id)}')">Resolve</button>`:""}
+    </td>
+  </tr>`;
+}
+
+/* ── circuits ── */
+function openCircuitForm(id,opts){
+  if(!state.vendors.length&&opts?.vendorMode){toast("Add a vendor first (Vendors button)","err");openVendorCoForm();return;}
+  const f=$("circuitForm");f.reset();
+  $("f-vqty").value="1";
+  $("f-del").hidden=!id||!isAdmin();$("f-del").textContent="Delete";
+  $("mC-t").textContent=id?"Edit link":"Add link";
+  setCircuitFormTab("link");
+  const a=id?state.vendorAssets.find(x=>x.id===id):null;
+  const c=id&&!a?state.circuits.find(x=>x.id===id):null;
+  if(id&&!c&&!a)return;
+  if(a){
+    $("f-source").value="vendor";
+    onCircuitSourceChange();
+    $("f-kind").value="vendor";$("f-id").value=a.id;
+    fillVendorSelect("f-vendor",a.vendorId);
+    $("f-site").value=a.site||"";$("f-vcat").value=a.category||"managed_link";
+    $("f-vlabel").value=a.label||"";$("f-vqty").value=a.quantity||1;
+    $("f-vbrand").value=a.deviceBrand||"";$("f-vmodel").value=a.deviceModel||"";
+    $("f-vserial").value=a.deviceSerial||"";$("f-acct").value=a.vendorRef||"";
+    $("f-plan").value=a.plan||"";$("f-bw").value=a.bandwidthMbps||"";
+    $("f-email").value=a.supportEmail||vendorSupportEmail(a);
+    $("f-phone").value=a.supportPhone||"";
+    $("f-esc").value=a.escalationEmail||"";
+    $("f-address").value=a.address||"";$("f-sitemail").value=a.siteEmail||"";
+    $("f-smname").value=a.smName||"";$("f-smphone").value=a.smPhone||"";
+    $("f-notes").value=a.notes||"";
+    if(!a.supportEmail)applyVendorContacts();
+  }else if(c){
+    $("f-source").value="isp";
+    onCircuitSourceChange();
+    $("f-kind").value="circuit";$("f-id").value=c.id;
+    $("f-site").value=c.site||"";$("f-isp").value=c.isp||"";$("f-acct").value=c.accountId||"";
+    $("f-address").value=c.address||"";$("f-sitemail").value=c.siteEmail||"";$("f-smname").value=c.smName||"";$("f-smphone").value=c.smPhone||"";
+    $("f-type").value=c.linkType||"Fiber";$("f-plan").value=c.plan||"";$("f-bw").value=c.bandwidthMbps||"";
+    $("f-ip").value=c.ipAddress||"";$("f-cost").value=c.monthlyCost||"";$("f-renew").value=c.renewalDate||"";
+    $("f-email").value=c.supportEmail||"";$("f-phone").value=c.supportPhone||"";$("f-esc").value=c.escalationEmail||"";
+    $("f-notes").value=c.notes||"";
+  }else{
+    $("f-id").value="";
+    $("f-source").value=opts?.vendorMode?"vendor":"isp";
+    onCircuitSourceChange();
+  }
+  openModal("mCircuit");
+}
+async function saveCircuit(ev){
+  ev.preventDefault();
+  const id=$("f-id").value;
+  const vendor=$("f-kind").value==="vendor";
+  try{
+    if(vendor){
+      if(!state.vendors.length){toast("Add a vendor first","err");return false;}
+      const vendorId=$("f-vendor").value;
+      if(!vendorId){toast("Select a vendor","err");return false;}
+      const body={
+        vendorId,site:$("f-site").value.trim(),category:$("f-vcat").value,
+        label:$("f-vlabel").value.trim(),quantity:Number($("f-vqty").value)||1,
+        deviceBrand:$("f-vbrand").value.trim(),deviceModel:$("f-vmodel").value.trim(),deviceSerial:$("f-vserial").value.trim(),
+        vendorRef:$("f-acct").value.trim(),plan:$("f-plan").value.trim(),
+        bandwidthMbps:$("f-bw").value?Number($("f-bw").value):null,
+        supportEmail:$("f-email").value.trim(),supportPhone:$("f-phone").value.trim(),
+        escalationEmail:$("f-esc").value.trim(),address:$("f-address").value.trim(),
+        siteEmail:$("f-sitemail").value.trim(),smName:$("f-smname").value.trim(),smPhone:$("f-smphone").value.trim(),
+        notes:$("f-notes").value.trim()
+      };
+      if(!body.site){toast("Site is required","err");return false;}
+      if(id)await api("/api/vendor-assets/"+id,{method:"PUT",body});
+      else await api("/api/vendor-assets",{method:"POST",body});
+    }else{
+      const data={site:$("f-site").value.trim(),address:$("f-address").value.trim(),siteEmail:$("f-sitemail").value.trim(),
+        smName:$("f-smname").value.trim(),smPhone:$("f-smphone").value.trim(),
+        isp:$("f-isp").value.trim(),accountId:$("f-acct").value.trim(),linkType:$("f-type").value,
+        plan:$("f-plan").value.trim(),bandwidthMbps:$("f-bw").value?Number($("f-bw").value):null,ipAddress:$("f-ip").value.trim(),
+        monthlyCost:$("f-cost").value?Number($("f-cost").value):null,renewalDate:$("f-renew").value||null,supportEmail:$("f-email").value.trim(),
+        supportPhone:$("f-phone").value.trim(),escalationEmail:$("f-esc").value.trim(),notes:$("f-notes").value.trim()};
+      if(id)await api("/api/circuits/"+id,{method:"PUT",body:data});
+      else await api("/api/circuits",{method:"POST",body:data});
+    }
+    closeModal("mCircuit");toast("Saved","ok");await refresh();
+  }catch(e){toast("Could not save: "+e.message,"err");}
+  return false;
+}
+function confirmDeleteCircuit(){
+  const id=$("f-id").value;if(!id)return;
+  const vendor=$("f-kind").value==="vendor";
+  if(!confirm(vendor?"Delete this vendor service?":"Delete this circuit? Complaint history stays in the log."))return;
+  const url=vendor?"/api/vendor-assets/"+id:"/api/circuits/"+id;
+  api(url,{method:"DELETE"}).then(()=>{closeModal("mCircuit");toast("Deleted");refresh();})
+    .catch(e=>toast("Could not delete: "+e.message,"err"));
+}
+
+/* ── complaints ── */
+async function raiseComplaint(id,issueType){
+  try{
+    const {complaint}=await api("/api/complaints",{method:"POST",body:{circuitId:id,issueType}});
+    await refresh();
+    openComplaint(complaint.id);
+    toast("Complaint logged — "+complaint.ticket,"ok");
+  }catch(e){toast("Could not raise complaint: "+e.message,"err");}
+}
+function raiseComplaintPick(id){
+  const c=state.circuits.find(x=>x.id===id);if(!c)return;
+  const types=["Slow speed","Frequent drops","Link down","IP / routing issue","Other"];
+  $("mHist-t").textContent="Log a complaint — "+c.site;
+  $("mHist-sub").textContent="What's the issue?";
+  $("mHist-list").innerHTML=types.map(t=>`<button class="hrow" style="width:100%;text-align:left;background:none;border:0;cursor:pointer" onclick="raiseComplaint('${esc(id)}','${esc(t)}');closeModal('mHist')"><span class="tn">${esc(t)}</span><span class="when">→</span></button>`).join("");
+  openModal("mHist");
+}
+function openNewComplaintPick(){
+  if(!state.circuits.length){toast("Add a circuit first","err");return;}
+  if(state.circuits.length===1)return raiseComplaintPick(state.circuits[0].id);
+  $("mHist-t").textContent="Log a complaint";
+  $("mHist-sub").textContent="Which circuit?";
+  $("mHist-list").innerHTML=circuitFiltered().map(c=>`<button class="hrow" style="width:100%;text-align:left;background:none;border:0;cursor:pointer" onclick="closeModal('mHist');raiseComplaintPick('${esc(c.id)}')"><span class="tn">${esc(c.site)}</span><span class="when">${esc(c.isp)}</span></button>`).join("");
+  openModal("mHist");
+}
+function emailFor(c,cmp){
+  const planLine=[c?.plan,c?.bandwidthMbps?c.bandwidthMbps+" Mbps":null,c?.linkType].filter(Boolean).join(" · ");
+  const rows=[["Site",cmp.site],["ISP",cmp.isp],
+    cmp.accountId?["Account / Customer ID",cmp.accountId]:null,
+    planLine?["Plan",planLine]:null,
+    c?.ipAddress?["Static IP",c.ipAddress]:null,
+    ["Down since",new Date(cmp.raisedAt).toLocaleString()],
+    ["Our ticket ref",cmp.ticket],
+    cmp.notes?["Note",cmp.notes]:null].filter(Boolean);
+  const subject=`Internet down — ${cmp.site} (${cmp.isp}${cmp.accountId?", A/c "+cmp.accountId:""}) [${cmp.ticket}]`;
+  const body="Hi team,\n\nOur internet link is down. Requesting urgent restoration.\n\n"
+    +rows.map(([k,v])=>k+": "+v).join("\n")
+    +"\n\nPlease share an update and the expected restoration time.\n\nThanks,\nNetwork Ops";
+  return{to:(c?.supportEmail||"").split(/[,;\s]+/).filter(Boolean),cc:(c?.escalationEmail||"").split(/[,;\s]+/).filter(Boolean),subject,body};
+}
+function applyMailDefaults(defaults){
+  $("mComp-to").value=(defaults.to||[]).join(", ");
+  $("mComp-cc").value=(defaults.cc||[]).join(", ");
+  $("mComp-subj").value=defaults.subject||"";
+  $("mComp-body").value=defaults.body||"";
+  if(defaults.templateKey)state.mailTemplateKey=defaults.templateKey;
+  if(defaults.templates)state.mailTemplates=defaults.templates;
+  updateMailPreview();
+  renderTemplateChips();
+  syncMailtoLink();
+}
+function mailPreviewText(){
+  const e=readEmailInputs();
+  return `To: ${e.to.join(", ")||"—"}\n${e.cc.length?"Cc: "+e.cc.join(", ")+"\n":""}Subject: ${e.subject||"—"}\n\n${e.body||""}`;
+}
+function updateMailPreview(){
+  const box=$("mComp-tmplPreview");
+  if(box)box.textContent=mailPreviewText();
+}
+function renderTemplateChips(){
+  const box=$("mComp-tmplChips");
+  if(!box)return;
+  const list=state.mailTemplates.length?state.mailTemplates:[
+    {key:"link_down",label:"Internet down"},{key:"slow_speed",label:"Internet speed slow"},
+    {key:"frequent_drops",label:"Frequent disconnections"},{key:"routing",label:"IP / routing issue"},{key:"other",label:"General"}
+  ];
+  const cur=state.mailTemplateKey||"link_down";
+  box.innerHTML=list.map(t=>`<button type="button" class="${t.key===cur?"on":""}" onclick='selectMailTemplate(${JSON.stringify(t.key)})'>${esc(t.label)}</button>`).join("");
+}
+function onMailFieldsEdited(){
+  const chk=$("mComp-reviewed");
+  if(chk&&chk.checked)chk.checked=false;
+  updateMailPreview();
+  updateSendButtonState();
+}
+function onMailReviewedChange(){updateSendButtonState();}
+function updateSendButtonState(){
+  const btn=$("mComp-send");
+  if(!btn)return;
+  const reviewed=$("mComp-reviewed")?.checked;
+  const can=canWrite()&&state.mail?.smtpConfigured&&reviewed;
+  btn.disabled=!can;
+  btn.title=!state.mail?.smtpConfigured?"Configure SMTP in Settings first":!reviewed?"Review the template and check the box above":"";
+}
+function syncMailtoLink(){
+  const e=readEmailInputs();
+  const a=$("mComp-mailto");
+  if(!a)return;
+  a.href="mailto:"+encodeURIComponent(e.to.join(","))+(e.cc.length?"?cc="+encodeURIComponent(e.cc.join(","))+"&":"?")+"subject="+encodeURIComponent(e.subject)+"&body="+encodeURIComponent(e.body);
+}
+async function selectMailTemplate(key){
+  if(!state.complaintId)return;
+  state.mailReviewed=false;
+  const chk=$("mComp-reviewed");if(chk)chk.checked=false;
+  try{
+    const defaults=await api("/api/mail/defaults/"+state.complaintId+"?template="+encodeURIComponent(key));
+    applyMailDefaults(defaults);
+    renderCcPick();
+    const tpl=state.mailTemplates.find(t=>t.key===defaults.templateKey)||{issueType:defaults.issueType};
+    if(tpl.issueType&&canWrite()){
+      await api("/api/complaints/"+state.complaintId,{method:"PATCH",body:{issueType:tpl.issueType}}).catch(()=>{});
+      const cmp=state.complaints.find(x=>x.id===state.complaintId);
+      if(cmp)cmp.issueType=tpl.issueType;
+      const cmp2=state.complaints.find(x=>x.id===state.complaintId);
+      if(cmp2)$("mComp-line").textContent=`${cmp2.site} — ${cmp2.isp}${cmp2.accountId?" · A/c "+cmp2.accountId:""} · ${tpl.issueType}`;
+    }
+    updateSendButtonState();
+  }catch(e){toast("Could not load template: "+e.message,"err");}
+}
+async function loadComplaintMailDefaults(id){
+  try{
+    const defaults=await api("/api/mail/defaults/"+id);
+    applyMailDefaults(defaults);
+  }catch{
+    const cmp=state.complaints.find(x=>x.id===id);
+    const c=cmp?state.circuits.find(x=>x.id===cmp.circuitId):null;
+    if(cmp){const e=emailFor(c,cmp);const defaultCc=state.mail?.defaultCc||[];
+    applyMailDefaults({to:e.to,cc:[...new Set([...e.cc,...parseCcInput(cmp.mailCc),...defaultCc])],subject:e.subject,body:e.body,templateKey:"link_down",templates:[]});}
+  }
+}
+function openSendReview(){
+  if(!$("mComp-reviewed")?.checked){toast("Review the email and check the confirmation box first","err");return;}
+  const e=readEmailInputs();
+  if(!e.to.length){toast("Add at least one To address","err");return;}
+  if(!e.subject.trim()){toast("Subject is required","err");return;}
+  $("mReview-body").innerHTML=`
+    <div class="rv"><b>To</b>${esc(e.to.join(", "))}</div>
+    ${e.cc.length?`<div class="rv"><b>Cc</b>${esc(e.cc.join(", "))}</div>`:""}
+    <div class="rv"><b>Subject</b>${esc(e.subject)}</div>
+    <div class="rv"><b>Message</b><pre>${esc(e.body)}</pre></div>`;
+  openModal("mMailReview");
+}
+async function openComplaint(id){
+  const cmp=state.complaints.find(x=>x.id===id);if(!cmp)return;
+  const c=cmp.circuitId?state.circuits.find(x=>x.id===cmp.circuitId)||null:null;
+  const a=cmp.vendorAssetId?state.vendorAssets.find(x=>x.id===cmp.vendorAssetId)||null:null;
+  state.complaintId=cmp.id;
+  $("mComp-ref").textContent=cmp.ticket;
+  $("mComp-at").textContent=`Raised ${fmtDT(cmp.raisedAt)}${cmp.resolvedAt?" · Resolved "+fmtDT(cmp.resolvedAt):""} · Gmail auto-sync every 5 min`;
+  $("mComp-logged").textContent=cmp.gmailSyncedAt?"Last Gmail sync "+fmtDT(cmp.gmailSyncedAt):"Gmail not synced yet";
+  const ref=cmp.accountId?(a?"Ref ":"A/c ")+cmp.accountId:"";
+  $("mComp-line").textContent=`${cmp.site} · ${cmp.isp}${ref?" · "+ref:""} · ${cmp.issueType}${a?" · "+(VENDOR_CAT_LABEL[a.category]||""):""}`;
+  renderDrawerSummary(cmp,c,a);
+  renderDrawerCircuit(c,cmp,a);
+  const reviewed=$("mComp-reviewed");if(reviewed)reviewed.checked=false;
+  const mailBlock=$("mComp-mailBlock");
+  const showMail=canWrite()&&cmp.status==="open";
+  if(mailBlock)mailBlock.hidden=!showMail;
+  const composeWrap=$("drawer-compose-wrap");
+  if(composeWrap){composeWrap.hidden=!showMail;composeWrap.open=showMail;}
+  const resBtn=$("drawer-resolve");
+  if(resBtn){resBtn.hidden=!canWrite()||cmp.status!=="open";}
+  await loadComplaintMailDefaults(id);
+  const escBtn=$("mComp-esc");
+  const escEmail=c?.escalationEmail||a?.escalationEmail;
+  if(escBtn){escBtn.hidden=!showMail||!escEmail;}
+  renderCcPick();
+  const e=readEmailInputs();
+  $("mComp-note").value=cmp.notes||"";
+  $("mComp-result").innerHTML="";
+  $("mComp-send").hidden=!showMail;
+  $("mComp-tmplPanel").hidden=!showMail;
+  updateSendButtonState();
+  $("mComp-sync").hidden=!canWrite();
+  $("mComp-mailto").href="mailto:"+encodeURIComponent(e.to.join(","))+(e.cc.length?"?cc="+encodeURIComponent(e.cc.join(","))+"&":"?")+"subject="+encodeURIComponent(e.subject)+"&body="+encodeURIComponent(e.body);
+  const portal=$("drawer-portal-log");
+  const pre=$("mComp-activity-pre");
+  if(cmp.mailActivity&&portal&&pre){
+    portal.hidden=false;
+    pre.textContent=cmp.mailActivity;
+  }else if(portal)portal.hidden=true;
+  $("mComp-trail").innerHTML='<div class="loading"><span class="spinner"></span>Loading trail…</div>';
+  $("mComp-trailHint").textContent=cmp.gmailSyncedAt?"Last synced "+fmtDT(cmp.gmailSyncedAt)+" · "+(cmp.mailStatus||"none").replace("_"," "):"Search Gmail for this ticket reference";
+  openComplaintDrawer();
+  loadTrail(cmp.id);
+}
+async function loadTrail(id){
+  try{
+    const {messages}=await api("/api/complaints/"+id+"/messages");
+    renderTrail(messages);
+  }catch(e){$("mComp-trail").innerHTML=`<p class="hint">Could not load the mail trail.</p>`;}
+}
+function renderTrail(messages){
+  if(!messages.length){$("mComp-trail").innerHTML=`<p class="hint">No replies synced yet. ${canWrite()?"Hit “Sync from Gmail” to pull the conversation.":""}</p>`;return;}
+  $("mComp-trail").innerHTML=messages.map(m=>`<div class="msg">
+    <div class="mhead"><span class="dir ${m.direction==="outbound"?"out":"in"}">${m.direction==="outbound"?"SENT":"RECEIVED"}</span>
+      <span class="who">${esc(m.fromAddr||"unknown")}</span>
+      <span class="when">${m.sentAt?esc(fmtDT(m.sentAt)):""}</span></div>
+    <div class="snippet">${esc(m.snippet||"")}</div>
+    <details><summary>Show full message</summary><pre>${esc(m.body||m.snippet||"")}</pre></details>
+  </div>`).join("");
+}
+function parseCcInput(raw){
+  return String(raw||"").split(/[,;\n]+/).map(s=>s.trim().toLowerCase()).filter(s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+}
+function mergeCcInput(extra){
+  const cur=parseCcInput($("mComp-cc").value);
+  const set=new Set(cur);extra.forEach(e=>set.add(e));
+  $("mComp-cc").value=[...set].join(", ");
+  onMailFieldsEdited();
+}
+function renderCcPick(){
+  const dir=state.mail?.ccDirectory||[];
+  const box=$("mComp-ccPick");
+  if(!box)return;
+  if(!dir.length){box.parentElement.hidden=true;return;}
+  box.parentElement.hidden=false;
+  const selected=new Set(parseCcInput($("mComp-cc").value));
+  box.innerHTML=dir.map(e=>`<button type="button" class="ccbtn ${selected.has(e)?"on":""}" onclick='toggleCcPick(${JSON.stringify(e)})'>${esc(e)}</button>`).join("");
+}
+function escalateComplaintMail(){
+  const cmp=state.complaints.find(x=>x.id===state.complaintId);
+  const c=cmp?state.circuits.find(x=>x.id===cmp.circuitId):null;
+  if(!c?.escalationEmail){toast("No escalation email on this circuit","err");return;}
+  const add=parseCcInput(c.escalationEmail);
+  const to=new Set($("mComp-to").value.split(/[,;\s]+/).map(s=>s.trim().toLowerCase()).filter(Boolean));
+  add.forEach(a=>to.add(a));
+  $("mComp-to").value=[...to].join(", ");
+  onMailFieldsEdited();
+  toast("Escalation added to To","ok");
+}
+function toggleCcPick(email){
+  const selected=new Set(parseCcInput($("mComp-cc").value));
+  if(selected.has(email))selected.delete(email);else selected.add(email);
+  $("mComp-cc").value=[...selected].join(", ");
+  renderCcPick();
+  onMailFieldsEdited();
+}
+async function saveMailCc(){
+  if(!state.complaintId)return;
+  const v=$("mComp-cc").value.trim();
+  try{await api("/api/complaints/"+state.complaintId,{method:"PATCH",body:{mailCc:v}});}catch(e){}
+}
+function readEmailInputs(){
+  return{to:$("mComp-to").value.split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean),
+    cc:parseCcInput($("mComp-cc").value),
+    subject:$("mComp-subj").value.trim(),body:$("mComp-body").value};
+}
+function copyEmail(){
+  const e=readEmailInputs();
+  const text="To: "+e.to.join(", ")+"\n"+(e.cc.length?"Cc: "+e.cc.join(", ")+"\n":"")+"Subject: "+e.subject+"\n\n"+e.body;
+  navigator.clipboard.writeText(text).then(()=>toast("Email text copied","ok"))
+    .catch(()=>{const ta=$("mComp-body");ta.focus();ta.select();document.execCommand("copy");toast("Email text copied","ok");});
+}
+async function saveNote(){
+  const v=$("mComp-note").value.trim();if(!state.complaintId)return;
+  try{await api("/api/complaints/"+state.complaintId,{method:"PATCH",body:{notes:v}});toast("Note saved","ok");refresh();}catch(e){toast("Could not save note: "+e.message,"err");}
+}
+async function resolveComplaint(id){
+  try{
+    await api("/api/complaints/"+id,{method:"PATCH",body:{status:"resolved"}});
+    toast("Complaint resolved","ok");
+    await refresh();
+    if(state.complaintId===id)openComplaint(id);
+  }catch(e){toast("Could not resolve: "+e.message,"err");}
+}
+async function markRestored(id){
+  try{const r=await api("/api/circuits/"+id+"/restore",{method:"POST"});toast("Link restored — "+r.resolved+" open complaint"+(r.resolved===1?"":"s")+" marked resolved","ok");refresh();}catch(e){toast("Could not update: "+e.message,"err");}
+}
+function openHistory(id){
+  const c=state.circuits.find(x=>x.id===id);if(!c)return;
+  $("mHist-t").textContent="Complaint history — "+c.site;
+  const cmp=state.complaints.filter(x=>x.circuitId===id).sort((a,b)=>String(b.raisedAt||"").localeCompare(String(a.raisedAt||"")));
+  $("mHist-sub").textContent=cmp.length?cmp.length+" complaint"+(cmp.length===1?"":"s")+" on this link":"No complaints logged on this link yet";
+  $("mHist-list").innerHTML=cmp.length?cmp.map(o=>{
+    const dl=o.resolvedAt?dur(new Date(o.resolvedAt).getTime()-new Date(o.raisedAt).getTime()):since(o.raisedAt)+" (open)";
+    return `<button type="button" class="hrow" style="width:100%;text-align:left;background:var(--panel);cursor:pointer;border:0;border-bottom:1px solid var(--line)" onclick="openComplaint('${esc(o.id)}')"><span class="tn">${esc(o.ticket)}</span><span>${esc(o.issueType)}</span><span class="when">${esc(fmtDT(o.raisedAt))} · ${esc(dl)}</span></button>`;
+  }).join(""):"No complaints yet — hit “Report down” when it breaks.";
+  openModal("mHist");
+}
+
+/* ── Settings ── */
+function setSettingsTab(t){
+  state.settingsTab=t;
+  document.querySelectorAll("#setTabs [data-st]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.st===t)));
+  ["general","smtp","gmail","sso"].forEach(id=>{const p=$("setPane-"+id);if(p)p.hidden=id!==t;});
+}
+async function openSettings(tab){
+  const g=state.gmail;
+  let s=state.integrationSettings;
+  try{s=(await api("/api/settings")).settings;state.integrationSettings=s;}catch(e){toast(e.message,"err");return;}
+  const gUri=esc(s.gmail.redirectUri||"");
+  const oUri=esc(s.oidc.redirectUri||"");
+  $("mGmail-body").innerHTML=`
+    <div class="settabs" id="setTabs" role="tablist">
+      <button type="button" data-st="general" onclick="setSettingsTab('general')">General</button>
+      <button type="button" data-st="smtp" onclick="setSettingsTab('smtp')">Outbound SMTP</button>
+      <button type="button" data-st="gmail" onclick="setSettingsTab('gmail')">Gmail (replies)</button>
+      <button type="button" data-st="sso" onclick="setSettingsTab('sso')">SSO</button>
+    </div>
+    <div class="setpane" id="setPane-general">
+      <p class="hint">Public URL drives OAuth redirect URIs shown on the Gmail and SSO tabs.</p>
+      <div class="fgrid" style="margin-top:10px">
+        <div class="field wide"><label>Public URL</label><input id="int-url" value="${esc(s.baseUrl||"")}"></div>
+        <div class="field wide"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="int-secure" ${s.cookieSecure?"checked":""}> Secure session cookies (HTTPS)</label></div>
+        <div class="field"><label>SLA target (hours)</label><input id="int-sla" type="number" min="1" max="168" value="${esc(String(s.ops?.slaTargetHours||4))}"></div>
+        <div class="field wide"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="int-bcc-gmail" ${s.ops?.bccGmailOnSend!==false?"checked":""}> BCC connected Gmail mailboxes on SMTP send (helps replies land in synced inbox)</label></div>
+      </div>
+      <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationApp()">Save</button></div>
+    </div>
+    <div class="setpane" id="setPane-smtp" hidden>
+      <p class="hint">Send complaint emails through your corporate mail server (SMTP). IMAP is receive-only — store your IMAP host for reference; ISP replies are fetched via Gmail below.</p>
+      <div class="fgrid" style="margin-top:10px">
+        <div class="field"><label>SMTP host</label><input id="int-s-host" value="${esc(s.smtp.host||"")}" placeholder="smtp.company.com"></div>
+        <div class="field"><label>SMTP port</label><input id="int-s-port" type="number" value="${esc(String(s.smtp.port||587))}"></div>
+        <div class="field"><label>IMAP host (reference)</label><input id="int-s-imap" value="${esc(s.smtp.imapHost||"")}" placeholder="imap.company.com"></div>
+        <div class="field wide"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="int-s-sec" ${s.smtp.secure?"checked":""}> Use TLS/SSL (port 465)</label></div>
+        <div class="field"><label>Username</label><input id="int-s-user" value="${esc(s.smtp.user||"")}"></div>
+        <div class="field"><label>Password ${s.smtp.passwordSet?`<span class="muted">(${esc(s.smtp.passwordHint)})</span>`:""}</label><input id="int-s-pass" type="password" placeholder="${s.smtp.passwordSet?"leave blank to keep":""}"></div>
+        <div class="field"><label>From email</label><input id="int-s-from" type="email" value="${esc(s.smtp.fromEmail||"")}"></div>
+        <div class="field"><label>From name</label><input id="int-s-name" value="${esc(s.smtp.fromName||"")}"></div>
+        <div class="field wide"><label>Default CC (every complaint)</label><input id="int-s-defcc" value="${esc(s.smtp.defaultCc||"")}" placeholder="ops@company.com, noc@company.com"></div>
+        <div class="field wide"><label>CC directory (quick-pick buttons)</label><textarea id="int-s-ccdir" placeholder="One email per line">${esc((s.smtp.ccDirectory||[]).join("\n"))}</textarea></div>
+      </div>
+      <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationSmtp()">Save SMTP</button></div>
+    </div>
+    <div class="setpane" id="setPane-gmail" hidden>
+      <p class="hint">Read-only Gmail — matches <b>ticket</b> or <b>LinkDesk track ID</b> in subject/body. Connect multiple mailboxes to scan more inboxes. Open tickets auto-sync every <b>${g.autoSyncIntervalMs?Math.round(g.autoSyncIntervalMs/60000):5} min</b> (server timer).</p>
+      <div class="histlist">${(state.gmail.mailboxes||[]).length?(state.gmail.mailboxes||[]).map(m=>`<div class="hrow"><span>Mailbox</span><span class="when mono" style="display:flex;align-items:center;gap:8px">${esc(m)} <button type="button" class="btn sm ghost" onclick='removeMailbox(${JSON.stringify(m)})'>Remove</button></span></div>`).join(""):`<div class="hrow"><span>Mailboxes</span><span class="when">None connected</span></div>`}</div>
+      <div class="field wide" style="margin-top:12px"><label>Redirect URI (Google Cloud)</label>
+        <div class="copyrow"><input class="mono" readonly value="${gUri}"><button class="btn sm" type="button" onclick='copyText(${JSON.stringify(s.gmail.redirectUri||"")})'>Copy</button></div></div>
+      <div class="fgrid" style="margin-top:10px">
+        <div class="field wide"><label>Client ID</label><input id="int-g-id" value="${esc(s.gmail.clientId||"")}"></div>
+        <div class="field wide"><label>Client secret ${s.gmail.clientSecretSet?`<span class="muted">(saved ${esc(s.gmail.clientSecretHint)})</span>`:""}</label><input id="int-g-sec" type="password" placeholder="${s.gmail.clientSecretSet?"leave blank to keep":"paste secret"}"></div>
+      </div>
+      <div class="pfoot" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" type="button" onclick="saveIntegrationGmail()">Save credentials</button><span style="flex:1"></span>
+        <button class="btn sm" type="button" onclick="syncAll()" ${g.connected?"":"disabled"}>Sync open tickets</button>
+        <button class="btn primary sm" type="button" onclick="connectGmail()" ${s.gmail.configured?"":"disabled"}>${g.connected?"Add / reconnect mailbox":"Connect Gmail"}</button></div>
+    </div>
+    <div class="setpane" id="setPane-sso" hidden>
+      <div class="field wide"><label>Redirect URI (IdP)</label>
+        <div class="copyrow"><input class="mono" readonly value="${oUri}"><button class="btn sm" type="button" onclick='copyText(${JSON.stringify(s.oidc.redirectUri||"")})'>Copy</button></div></div>
+      <div class="fgrid" style="margin-top:10px">
+        <div class="field wide"><label>Issuer URL</label><input id="int-o-iss" value="${esc(s.oidc.issuerUrl||"")}"></div>
+        <div class="field"><label>Client ID</label><input id="int-o-id" value="${esc(s.oidc.clientId||"")}"></div>
+        <div class="field"><label>Client secret</label><input id="int-o-sec" type="password" placeholder="${s.oidc.clientSecretSet?"leave blank to keep":""}"></div>
+        <div class="field"><label>Allowed domain</label><input id="int-o-dom" value="${esc(s.oidc.allowedDomain||"")}" placeholder="example.com"></div>
+        <div class="field wide"><label>Sign-in button label</label><input id="int-o-lbl" value="${esc(s.oidc.buttonLabel||"")}"></div>
+      </div>
+      <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationOidc()">Save SSO</button></div>
+    </div>`;
+  setSettingsTab(tab||state.settingsTab||"general");
+  openModal("mGmail");
+}
+async function saveIntegrationSmtp(){
+  const body={
+    host:$("int-s-host").value.trim(),
+    port:Number($("int-s-port").value)||587,
+    secure:$("int-s-sec").checked,
+    user:$("int-s-user").value.trim(),
+    fromEmail:$("int-s-from").value.trim(),
+    fromName:$("int-s-name").value.trim(),
+    imapHost:$("int-s-imap").value.trim(),
+    defaultCc:$("int-s-defcc").value.trim(),
+    ccDirectory:$("int-s-ccdir").value.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean)
+  };
+  const pw=$("int-s-pass").value.trim();if(pw)body.password=pw;
+  try{
+    await api("/api/settings",{method:"PATCH",body:{smtp:body}});
+    toast("SMTP settings saved","ok");await refresh();state.integrationSettings=null;
+  }catch(e){toast(e.message,"err");}
+}
+async function saveIntegrationApp(){
+  try{
+    await api("/api/settings",{method:"PATCH",body:{
+      app:{baseUrl:$("int-url").value.trim(),cookieSecure:$("int-secure").checked},
+      ops:{slaTargetHours:Number($("int-sla").value)||4,bccGmailOnSend:$("int-bcc-gmail").checked}
+    }});
+    toast("General settings saved","ok");
+    state.integrationSettings=null;await refresh();
+  }catch(e){toast(e.message,"err");}
+}
+async function removeMailbox(email){
+  if(!confirm("Disconnect Gmail mailbox "+email+"?"))return;
+  try{
+    await api("/api/gmail/mailbox",{method:"DELETE",body:{email}});
+    toast("Mailbox removed","ok");await refresh();openSettings("gmail");
+  }catch(e){toast(e.message,"err");}
+}
+async function saveIntegrationGmail(){
+  const body={clientId:$("int-g-id").value.trim()};
+  const sec=$("int-g-sec").value.trim();if(sec)body.clientSecret=sec;
+  try{
+    await api("/api/settings",{method:"PATCH",body:{gmail:body}});
+    toast("Gmail credentials saved","ok");await refresh();state.integrationSettings=null;
+  }catch(e){toast(e.message,"err");}
+}
+async function saveIntegrationOidc(){
+  const body={
+    issuerUrl:$("int-o-iss").value.trim(),
+    clientId:$("int-o-id").value.trim(),
+    allowedDomain:$("int-o-dom").value.trim(),
+    buttonLabel:$("int-o-lbl").value.trim()
+  };
+  const sec=$("int-o-sec").value.trim();if(sec)body.clientSecret=sec;
+  try{
+    await api("/api/settings",{method:"PATCH",body:{oidc:body}});
+    state.config=await api("/api/auth/config");toast("SSO settings saved","ok");state.integrationSettings=null;
+  }catch(e){toast(e.message,"err");}
+}
+async function connectGmail(){
+  try{const {url}=await api("/api/gmail/auth-url");location.href=url;}catch(e){toast(e.message,"err");}
+}
+async function syncAll(){
+  if(!state.gmail?.connected){toast("Connect Gmail in Settings first","err");return;}
+  toast("Syncing open tickets from Gmail…");
+  try{
+    const r=await api("/api/gmail/sync-open",{method:"POST"});
+    const msg=r.synced?`Synced ${r.synced} of ${r.total} open ticket(s)`:"Nothing to sync";
+    toast(r.newReplies?`${msg} · ${r.newReplies} new ISP reply/replies`:`${msg}`,"ok");
+    await refresh();
+  }catch(e){toast(e.message,"err");}
+}
+async function confirmSendComplaintMail(){
+  const btn=$("mReview-confirm");btn.disabled=true;btn.textContent="Sending…";
+  const e=readEmailInputs();
+  try{
+    await saveMailCc();
+    await api("/api/mail/send",{method:"POST",body:{
+      complaintId:state.complaintId,
+      templateKey:state.mailTemplateKey,
+      to:e.to.join(","),cc:e.cc.join(","),subject:e.subject,body:e.body
+    }});
+    closeModal("mMailReview");
+    const box=document.createElement("div");box.className="gmresult";
+    box.textContent="✓ Complaint email sent via your mail server. Use Sync from Gmail after the ISP replies.";
+    const area=$("mComp-result");area.innerHTML="";area.appendChild(box);
+    toast("Email sent via SMTP","ok");await refresh();
+  }catch(err){
+    toast(err.message,"err");
+  }finally{btn.disabled=false;btn.textContent="Send via mail server";updateSendButtonState();}
+}
+async function syncTrail(){
+  const btn=$("mComp-sync");btn.disabled=true;btn.textContent="Syncing…";
+  try{
+    const r=await api("/api/gmail/sync/"+state.complaintId,{method:"POST"});
+    renderTrail(r.messages||[]);
+    $("mComp-trailHint").textContent="Last synced just now · "+(r.threads||0)+" thread"+((r.threads===1)?"":"s")+" · "+(r.mailStatus||"").replace("_"," ");
+    toast(r.newInbound?`Mail synced · ${r.newInbound} new ISP reply/replies`:"Mail trail synced","ok");
+    await refresh();
+  }catch(e){toast("Sync failed: "+e.message,"err");}
+  finally{btn.disabled=false;btn.textContent="↻ Sync from Gmail";}
+}
+
+/* ── Users (admin) ── */
+async function openUsers(){
+  openModal("mUsers");
+  try{
+    const {users}=await api("/api/users");
+    $("mUsers-list").innerHTML=`<div class="tablewrap"><table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Type</th><th></th></tr></thead><tbody>${users.map(u=>`
+      <tr><td><b>${esc(u.email)}</b></td><td>${esc(u.name||"")}</td>
+        <td><select onchange="setUserRole(${u.id},this.value)" ${u.id===state.user.id?"disabled":""}>${["admin","operator","viewer"].map(r=>`<option ${r===u.role?"selected":""}>${r}</option>`).join("")}</select></td>
+        <td class="mono">${esc(u.authType)}</td>
+        <td style="text-align:right;white-space:nowrap">
+          ${u.authType==="local"?`<button class="btn sm ghost" onclick="resetPassword(${u.id})">Reset password</button>`:""}
+          ${u.id===state.user.id?"":`<button class="btn sm ghost" onclick="deleteUser(${u.id},'${esc(u.email)}')">Remove</button>`}
+        </td></tr>`).join("")}</tbody></table></div>`;
+  }catch(e){$("mUsers-list").innerHTML=`<div class="err">${esc(e.message)}</div>`;}
+}
+async function addUser(ev){
+  ev.preventDefault();
+  try{
+    await api("/api/users",{method:"POST",body:{email:$("u-email").value.trim(),name:$("u-name").value.trim(),role:$("u-role").value,password:$("u-pass").value}});
+    $("userForm").reset();toast("User added","ok");openUsers();
+  }catch(e){toast(e.message,"err");}
+  return false;
+}
+async function setUserRole(id,role){try{await api("/api/users/"+id,{method:"PATCH",body:{role}});toast("Role updated","ok");}catch(e){toast(e.message,"err");}}
+async function resetPassword(id){
+  const pw=prompt("New password (min 8 characters):");
+  if(!pw)return;
+  try{await api("/api/users/"+id,{method:"PATCH",body:{password:pw}});toast("Password updated","ok");}catch(e){toast(e.message,"err");}
+}
+async function deleteUser(id,email){
+  if(!confirm("Remove "+email+"?"))return;
+  try{await api("/api/users/"+id,{method:"DELETE"});toast("User removed");openUsers();}catch(e){toast(e.message,"err");}
+}
+
+/* ── CSV ── */
+function csvCell(v){v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+function exportComplaintsCSV(){
+  const rows=[["ticket","track_id","raised_at","site","isp","account_id","issue","status","mail_status","resolved_at","notes"]];
+  complaintFiltered().forEach(c=>rows.push([c.ticket,c.mailTrackId||"",c.raisedAt,c.site,c.isp,c.accountId,c.issueType,c.status,c.mailStatus||"",c.resolvedAt||"",c.notes||""]));
+  downloadCsv(rows,"linkdesk-complaints-"+new Date().toISOString().slice(0,10)+".csv");
+}
+function downloadCircuitCsvTemplate(){
+  const isp=["Store Mumbai Bandra","123 Main Road Mumbai","store.mumbai@company.com","Priya Sharma","919876543210","Airtel","AC-10001","Fiber","Business 300","300","49.36.1.10","4500","2026-12-31","care@isp.com","1800-123-456","nodal@isp.com","Router rack 2","","","","","","","",""];
+  const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","Managed FW","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421"];
+  downloadCsv([CIRCUIT_CSV_HEADERS,isp,vendor],"linkdesk-inventory-template.csv");
+  toast("Template downloaded — ISP rows leave vendor_name blank; vendor rows fill vendor_name","ok");
+}
+function exportCircuitsCSV(){
+  const rows=[CIRCUIT_CSV_HEADERS];
+  circuitFiltered().forEach(row=>{
+    if(row._kind==="vendor"){
+      const a=state.vendorAssets.find(x=>x.id===row.id)||row;
+      rows.push([
+        a.site,a.address||"",a.siteEmail||"",a.smName||"",a.smPhone||"","","","",a.plan||"",
+        a.bandwidthMbps??"","","","",a.supportEmail||"",a.supportPhone||"",a.escalationEmail||"",a.notes||"",
+        a.vendorName||"",a.category||"",a.label||"",a.quantity??1,a.deviceBrand||"",a.deviceModel||"",
+        a.deviceSerial||"",a.vendorRef||""
+      ]);
+    }else{
+      rows.push([
+        row.site,row.address||"",row.siteEmail||"",row.smName||"",row.smPhone||"",row.isp,row.accountId||"",row.linkType||"",row.plan||"",
+        row.bandwidthMbps??"",row.ipAddress||"",row.monthlyCost??"",row.renewalDate||"",row.supportEmail||"",row.supportPhone||"",
+        row.escalationEmail||"",row.notes||"","","","","","","",""
+      ]);
+    }
+  });
+  downloadCsv(rows,"linkdesk-inventory-"+new Date().toISOString().slice(0,10)+".csv");
+}
+function downloadCsv(rows,name){
+  const blob=new Blob([rows.map(r=>r.map(csvCell).join(",")).join("\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+}
+function parseCsvText(text){
+  const lines=text.replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n").filter((l,i,arr)=>l.length||i<arr.length-1);
+  if(!lines.length)return [];
+  const splitLine=line=>{
+    const out=[];let cur="";let q=false;
+    for(let i=0;i<line.length;i++){
+      const ch=line[i];
+      if(q){if(ch==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(ch==='"')q=false;else cur+=ch;}
+      else if(ch===","){out.push(cur);cur="";}
+      else if(ch==='"')q=true;
+      else cur+=ch;
+    }
+    out.push(cur);return out;
+  };
+  const heads=splitLine(lines[0]).map(h=>h.trim());
+  return lines.slice(1).filter(l=>l.trim()).map(line=>{
+    const cells=splitLine(line);
+    const row={};
+    heads.forEach((h,i)=>{if(h)row[h]=cells[i]??"";});
+    return row;
+  });
+}
+async function importCircuitsCsv(file){
+  if(!file)return;
+  const text=await file.text();
+  const rows=parseCsvText(text);
+  if(!rows.length){toast("CSV has no data rows","err");return;}
+  const upsert=confirm("Import "+rows.length.toLocaleString()+" row(s).\n\nOK = update existing (same site + ISP + account ID)\nCancel = always create new circuits");
+  const mode=upsert?"upsert":"create_only";
+  const BATCH=200;
+  let created=0,updated=0,errs=0;
+  try{
+    if(rows.length>BATCH)toast(`Importing ${rows.length.toLocaleString()} rows in batches…`,"ok");
+    for(let i=0;i<rows.length;i+=BATCH){
+      const chunk=rows.slice(i,i+BATCH);
+      const r=await api("/api/circuits/import",{method:"POST",body:{rows:chunk,mode}});
+      created+=r.created||0;updated+=r.updated||0;errs+=(r.errors||[]).length;
+    }
+    const vn=(r.vendorCreated||0)+(r.vendorUpdated||0);
+    toast(`Import done: ${created} ISP created, ${updated} updated`+(vn?`, ${r.vendorCreated||0} vendor added / ${r.vendorUpdated||0} updated`:"")+(errs?`, ${errs} row errors`:""),errs?"err":"ok");
+    await refresh();
+  }catch(e){toast("Import failed: "+e.message,"err");}
+  $("circuitCsvIn").value="";
+}
+$("circuitCsvIn")?.addEventListener("change",e=>{const f=e.target.files?.[0];if(f)importCircuitsCsv(f);});
+
+setInterval(()=>{document.querySelectorAll("[data-dur]").forEach(el=>{el.textContent=since(el.dataset.dur);});},30000);
+boot();
+</script>
+</body>
+</html>

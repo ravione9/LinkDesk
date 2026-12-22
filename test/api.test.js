@@ -1,0 +1,528 @@
+// Route tests that run without npm install: dependencies are stubbed at the
+// module-loader level and the app is exercised through a tiny fake req/res.
+const test = require('node:test');
+const assert = require('node:assert');
+const Module = require('module');
+
+function makeExpress() {
+  const express = function () {
+    const app = {
+      routes: [],
+      use(path, fn) {
+        if (typeof path === 'function') { fn = path; path = '*'; }
+        this.routes.push({ method: 'USE', path, handlers: [fn] });
+      },
+      get(path, ...h) { this.routes.push({ method: 'GET', path, handlers: h }); },
+      post(path, ...h) { this.routes.push({ method: 'POST', path, handlers: h }); },
+      put(path, ...h) { this.routes.push({ method: 'PUT', path, handlers: h }); },
+      patch(path, ...h) { this.routes.push({ method: 'PATCH', path, handlers: h }); },
+      delete(path, ...h) { this.routes.push({ method: 'DELETE', path, handlers: h }); },
+      disable() {},
+      listen() {}
+    };
+    express._apps.push(app);
+    return app;
+  };
+  express._apps = [];
+  express.json = () => (req, res, next) => next();
+  express.static = () => (req, res, next) => next();
+  return express;
+}
+
+const expressStub = makeExpress();
+let lastDraft = null;
+const fakeGmail = {
+  users: {
+    drafts: {
+      create: async ({ requestBody }) => {
+        lastDraft = requestBody;
+        return { data: { id: 'draft1', message: { threadId: 't1' } } };
+      }
+    },
+    getProfile: async () => ({ data: { emailAddress: 'ops@lenskart.com' } }),
+    messages: { list: async () => ({ data: { messages: [{ threadId: 't1' }] } }) },
+    threads: {
+      get: async ({ id }) => ({
+        data: {
+          messages: [{
+            id: 'm1',
+            threadId: id,
+            internalDate: String(Date.now()),
+            snippet: 'ISP reply snippet',
+            payload: {
+              mimeType: 'text/plain',
+              headers: [
+                { name: 'From', value: 'NOC <noc@isp.example>' },
+                { name: 'To', value: 'ops@lenskart.com' },
+                { name: 'Subject', value: 'Re: Internet down [CMP-20261222-01]' }
+              ],
+              body: { data: Buffer.from('We are looking into it.').toString('base64') }
+            }
+          }]
+        }
+      })
+    }
+  }
+};
+const stubs = {
+  express: expressStub,
+  'express-session': () => (req, res, next) => next(),
+  'express-mysql-session': () => function MySQLStore() { return {}; },
+  'express-rate-limit': () => (req, res, next) => next(),
+  bcryptjs: { hashSync: (p) => 'hash:' + p, compareSync: (p, h) => h === 'hash:' + p },
+  googleapis: {
+    google: {
+      auth: { OAuth2: function () { this.setCredentials = () => {}; this.on = () => {}; this.generateAuthUrl = () => 'https://google.example/auth'; } },
+      gmail: () => fakeGmail
+    }
+  },
+  'openid-client': { Issuer: { discover: async () => ({ Client: function () { this.authorizationUrl = () => 'https://idp.example/auth'; } }) } },
+  mysql2: { createPool: () => ({ query: async () => [[]] }) },
+  'mysql2/promise': { createPool: () => ({ query: async () => [[]] }) },
+  dotenv: { config: () => {} },
+  nodemailer: {
+    createTransport: () => ({
+      sendMail: async (opts) => {
+        lastSmtpMail = opts;
+        return { messageId: 'smtp-test-id', accepted: [opts.to] };
+      }
+    })
+  }
+};
+let lastSmtpMail = null;
+const origLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (request in stubs) return stubs[request];
+  return origLoad.call(this, request, parent, isMain);
+};
+
+const { createApp } = require('../server/app');
+const { makeStore } = require('./fake-store');
+const settings = require('../server/settings');
+
+async function configureSmtp(store) {
+  await store.setSetting('smtpConfig', JSON.stringify({
+    host: 'smtp.example.com',
+    port: 587,
+    secure: false,
+    user: 'ops@lenskart.com',
+    password: 'secret',
+    fromEmail: 'ops@lenskart.com',
+    fromName: 'Network Ops'
+  }));
+  settings.invalidate();
+}
+
+async function configureGmail(store) {
+  await store.setSetting('gmailConfig', JSON.stringify({ clientId: 'id', clientSecret: 'secret' }));
+  await store.setSetting('baseUrl', 'http://localhost:3015');
+  settings.invalidate();
+}
+
+async function configureOidc(store) {
+  await store.setSetting('oidcConfig', JSON.stringify({
+    issuerUrl: 'https://idp.example/.well-known/openid-configuration',
+    clientId: 'linkdesk',
+    clientSecret: 'secret',
+    allowedDomain: '',
+    buttonLabel: 'SSO'
+  }));
+  await store.setSetting('baseUrl', 'http://localhost:3015');
+  settings.invalidate();
+}
+
+function findRoute(app, method, path) {
+  for (const r of app.routes) {
+    if (r.method !== method || r.method === 'USE') continue;
+    const keys = [];
+    const re = new RegExp('^' + r.path.replace(/:[^/]+/g, (m) => { keys.push(m.slice(1)); return '([^/]+)'; }) + '$');
+    const m = path.match(re);
+    if (m) {
+      const params = {};
+      keys.forEach((k, i) => { params[k] = m[i + 1]; });
+      return { route: r, params };
+    }
+  }
+  return null;
+}
+
+function makeRes() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(c) { this.statusCode = c; return this; },
+    json(o) { this.body = o; return this; },
+    redirect(u) { this.redirected = u; this.statusCode = 302; return this; }
+  };
+}
+
+async function call(app, method, path, { body, session } = {}) {
+  const req = { method, path, body: body || {}, session: session || {}, params: {}, query: {}, headers: {} };
+  for (const r of app.routes.filter((x) => x.method === 'USE' && x.path === '*' && x.handlers[0].length !== 4)) {
+    let nextCalled = false;
+    await r.handlers[0](req, makeRes(), () => { nextCalled = true; });
+    if (!nextCalled) return { req, res: { statusCode: 200, body: null } };
+  }
+  const found = findRoute(app, method, path);
+  if (!found) throw new Error(`No route for ${method} ${path}`);
+  req.params = found.params;
+  const res = makeRes();
+  let finished;
+  const done = new Promise((r) => { finished = r; });
+  const json = res.json.bind(res);
+  const redirect = res.redirect.bind(res);
+  res.json = (o) => { json(o); finished(); return res; };
+  res.redirect = (u) => { redirect(u); finished(); return res; };
+  const handlers = found.route.handlers;
+  let i = 0;
+  let chain = Promise.resolve();
+  const next = (err) => {
+    if (err) return Promise.reject(err);
+    i += 1;
+    if (i < handlers.length) {
+      chain = chain.then(() => handlers[i](req, res, next));
+      chain.catch(() => {});
+    }
+    return chain;
+  };
+  try {
+    await handlers[0](req, res, next);
+    await Promise.race([done, new Promise((r) => setTimeout(r, 200))]);
+    await chain;
+  } catch (err) {
+    res.statusCode = err.statusCode || 500;
+    res.body = { error: err.message };
+  }
+  return { req, res };
+}
+
+async function setup() {
+  const store = makeStore();
+  const hash = 'hash:secret123';
+  await store.createUser({ email: 'admin@test.com', name: 'Admin', role: 'admin', passwordHash: hash, authType: 'local' });
+  await store.createUser({ email: 'op@test.com', name: 'Op', role: 'operator', passwordHash: hash, authType: 'local' });
+  await store.createUser({ email: 'viewer@test.com', name: 'Viewer', role: 'viewer', passwordHash: hash, authType: 'local' });
+  const app = createApp({ store, sessionMw: (req, res, next) => next() });
+  return { app, store };
+}
+
+async function login(app, email) {
+  const { res, req } = await call(app, 'POST', '/api/auth/login', { body: { email, password: 'secret123' } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  return req.session;
+}
+
+async function newCircuit(app, session, overrides = {}) {
+  const { res } = await call(app, 'POST', '/api/circuits', {
+    session,
+    body: { site: 'HO Bangalore', isp: 'Airtel', accountId: '432109876', linkType: 'Fiber', plan: 'Business 300', bandwidthMbps: 300, supportEmail: 'care@airtel.example', ...overrides }
+  });
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  return res.body.circuit;
+}
+
+test('auth: bootstrap requires a session', async () => {
+  const { app } = await setup();
+  const { res } = await call(app, 'GET', '/api/bootstrap');
+  assert.equal(res.statusCode, 401);
+});
+
+test('auth: local login rejects wrong password and accepts correct one', async () => {
+  const { app } = await setup();
+  const bad = await call(app, 'POST', '/api/auth/login', { body: { email: 'admin@test.com', password: 'nope' } });
+  assert.equal(bad.res.statusCode, 401);
+  const good = await call(app, 'POST', '/api/auth/login', { body: { email: 'admin@test.com', password: 'secret123' } });
+  assert.equal(good.res.statusCode, 200);
+  assert.equal(good.res.body.user.role, 'admin');
+  assert.ok(good.req.session.userId);
+});
+
+test('auth: /me returns the signed-in user', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const { res } = await call(app, 'GET', '/api/auth/me', { session });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.user.email, 'admin@test.com');
+});
+
+test('vendors: managed service and complaint', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'op@test.com');
+  const v = await call(app, 'POST', '/api/vendors', {
+    session,
+    body: { name: 'MSP Partner', supportEmail: 'noc@msp.example' }
+  });
+  assert.equal(v.res.statusCode, 201);
+  const asset = await call(app, 'POST', '/api/vendor-assets', {
+    session,
+    body: {
+      vendorId: v.res.body.vendor.id,
+      site: 'Store Z',
+      category: 'firewall',
+      label: 'Branch FW',
+      deviceBrand: 'Fortinet',
+      deviceModel: 'FG-60F',
+      quantity: 1,
+      supportEmail: 'fw@msp.example'
+    }
+  });
+  assert.equal(asset.res.statusCode, 201);
+  const cmp = await call(app, 'POST', '/api/complaints', {
+    session,
+    body: { vendorAssetId: asset.res.body.vendorAsset.id, issueType: 'Device unreachable' }
+  });
+  assert.equal(cmp.res.statusCode, 201);
+  assert.equal(cmp.res.body.complaint.vendorAssetId, asset.res.body.vendorAsset.id);
+  assert.equal(cmp.res.body.complaint.isp, 'MSP Partner');
+  const boot = await call(app, 'GET', '/api/bootstrap', { session });
+  assert.equal(boot.res.body.vendorAssets.length, 1);
+  assert.ok(boot.res.body.vendorAssets[0].downSince);
+});
+
+test('ill: create, CSV template, and bootstrap list', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const bad = await call(app, 'POST', '/api/ill-links', { session, body: { site: 'X', isp: 'Y' } });
+  assert.equal(bad.res.statusCode, 400);
+  const created = await call(app, 'POST', '/api/ill-links', {
+    session,
+    body: {
+      site: 'HO ILL',
+      isp: 'Tata',
+      pingHost: '203.0.113.1',
+      supportEmail: 'noc@tata.example',
+      mailFromName: 'Net Ops',
+      mailFromEmail: 'netsoc@company.com'
+    }
+  });
+  assert.equal(created.res.statusCode, 201);
+  assert.equal(created.res.body.illLink.mailFromEmail, 'netsoc@company.com');
+  const tpl = await call(app, 'GET', '/api/ill-links/csv-template', { session });
+  assert.ok(tpl.res.body.headers.includes('mail_from_email'));
+  const boot = await call(app, 'GET', '/api/bootstrap', { session });
+  assert.equal(boot.res.body.illLinks.length, 1);
+});
+
+test('circuits: create, validate and list', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const missing = await call(app, 'POST', '/api/circuits', { session, body: { isp: 'Airtel' } });
+  assert.equal(missing.res.statusCode, 400);
+  const circuit = await newCircuit(app, session);
+  assert.ok(circuit.id);
+  const { res } = await call(app, 'GET', '/api/bootstrap', { session });
+  assert.equal(res.body.circuits.length, 1);
+  assert.equal(res.body.circuits[0].site, 'HO Bangalore');
+});
+
+test('circuits: site fields and CSV import upsert', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const created = await call(app, 'POST', '/api/circuits', {
+    session,
+    body: {
+      site: 'Store A', isp: 'Jio', accountId: 'A1', address: 'MG Road', siteEmail: 'a@store.com',
+      smName: 'Ravi', smPhone: '9999999999', supportEmail: 'care@jio.com'
+    }
+  });
+  assert.equal(created.res.statusCode, 201);
+  assert.equal(created.res.body.circuit.smName, 'Ravi');
+  const imp = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      rows: [{ site: 'Store A', isp: 'Jio', account_id: 'A1', sm_name: 'Ravi K', address: 'MG Road Phase 2' }]
+    }
+  });
+  assert.equal(imp.res.statusCode, 200);
+  assert.equal(imp.res.body.updated, 1);
+  const list = await call(app, 'GET', '/api/circuits', { session });
+  const row = list.res.body.circuits.find((c) => c.accountId === 'A1');
+  assert.equal(row.smName, 'Ravi K');
+  assert.match(row.address, /Phase 2/);
+});
+
+test('complaints: raising Link down creates ticket and marks circuit down', async () => {
+  const { app, store } = await setup();
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const first = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  assert.equal(first.res.statusCode, 201);
+  assert.match(first.res.body.complaint.ticket, /^CMP-\d{8}-01$/);
+  const second = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Slow speed' } });
+  assert.match(second.res.body.complaint.ticket, /^CMP-\d{8}-02$/);
+  const updated = await store.getCircuit(circuit.id);
+  assert.ok(updated.downSince, 'circuit should be marked down');
+});
+
+test('complaints: resolving the last open complaint clears the down state', async () => {
+  const { app, store } = await setup();
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const id = res.body.complaint.id;
+  const resolved = await call(app, 'PATCH', `/api/complaints/${id}`, { session, body: { status: 'resolved' } });
+  assert.equal(resolved.res.body.complaint.status, 'resolved');
+  assert.ok(resolved.res.body.complaint.resolvedAt);
+  const after = await store.getCircuit(circuit.id);
+  assert.equal(after.downSince, null);
+});
+
+test('circuits: restore resolves all open complaints for the link', async () => {
+  const { app, store } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session);
+  await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Slow speed' } });
+  const { res } = await call(app, 'POST', `/api/circuits/${circuit.id}/restore`, { session });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.resolved, 2);
+  const open = await store.openComplaintsForCircuit(circuit.id);
+  assert.equal(open.length, 0);
+});
+
+test('permissions: viewer is read-only, operator cannot manage users', async () => {
+  const { app } = await setup();
+  const viewer = await login(app, 'viewer@test.com');
+  const write = await call(app, 'POST', '/api/circuits', { session: viewer, body: { site: 'X', isp: 'Y' } });
+  assert.equal(write.res.statusCode, 403);
+  const op = await login(app, 'op@test.com');
+  const users = await call(app, 'GET', '/api/users', { session: op });
+  assert.equal(users.res.statusCode, 403);
+});
+
+test('users: admin can list and create users', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const list = await call(app, 'GET', '/api/users', { session });
+  assert.equal(list.res.statusCode, 200);
+  assert.equal(list.res.body.users.length, 3);
+  const created = await call(app, 'POST', '/api/users', {
+    session,
+    body: { email: 'new@test.com', name: 'New', role: 'viewer', password: 'longenough' }
+  });
+  assert.equal(created.res.statusCode, 201);
+  assert.equal(created.res.body.user.email, 'new@test.com');
+  const selfDelete = await call(app, 'DELETE', `/api/users/${created.res.body.user.id}`, { session });
+  assert.equal(selfDelete.res.statusCode, 200);
+});
+
+test('gmail: status and sync report not-configured / not-connected cleanly', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const status = await call(app, 'GET', '/api/gmail/status', { session });
+  assert.equal(status.res.statusCode, 200);
+  assert.equal(status.res.body.connected, false);
+  const sync = await call(app, 'POST', '/api/gmail/sync/whatever', { session });
+  assert.equal(sync.res.statusCode, 404);
+});
+
+test('gmail: sync of a known complaint fails gracefully when Gmail is not connected', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id } });
+  const sync = await call(app, 'POST', `/api/gmail/sync/${res.body.complaint.id}`, { session });
+  assert.equal(sync.res.statusCode, 500);
+  assert.match(sync.res.body.error, /Gmail is not connected/);
+});
+
+test('setup: first boot creates admin only; integrations configured later', async () => {
+  const store = makeStore();
+  const app = createApp({ store, sessionMw: (req, res, next) => next() });
+  const status = await call(app, 'GET', '/api/setup/status');
+  assert.equal(status.res.statusCode, 200);
+  assert.equal(status.res.body.needsSetup, true);
+  const done = await call(app, 'POST', '/api/setup', {
+    body: {
+      baseUrl: 'http://localhost:3015',
+      admin: { email: 'root@test.com', name: 'Root', password: 'secret123' }
+    }
+  });
+  assert.equal(done.res.statusCode, 201);
+  assert.equal(done.res.body.user.role, 'admin');
+  assert.equal((await store.countUsers()), 1);
+  assert.equal(await settings.isGmailConfigured(store), false);
+  const login = await call(app, 'POST', '/api/auth/login', { body: { email: 'root@test.com', password: 'secret123' } });
+  assert.equal(login.res.statusCode, 200);
+  const session = login.req.session;
+  const patch = await call(app, 'PATCH', '/api/settings', {
+    session,
+    body: { gmail: { clientId: 'id', clientSecret: 'secret' } }
+  });
+  assert.equal(patch.res.statusCode, 200);
+  assert.equal(await settings.isGmailConfigured(store), true);
+});
+
+test('mail: templates differ by issue type', async () => {
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session);
+  const down = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const slow = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Slow speed' } });
+  const downDef = await call(app, 'GET', `/api/mail/defaults/${down.res.body.complaint.id}`, { session });
+  const slowDef = await call(app, 'GET', `/api/mail/defaults/${slow.res.body.complaint.id}`, { session });
+  assert.match(downDef.res.body.subject, /Internet down/i);
+  assert.match(slowDef.res.body.subject, /Slow internet speed/i);
+  assert.equal(downDef.res.body.templateKey, 'link_down');
+  assert.equal(slowDef.res.body.templateKey, 'slow_speed');
+  assert.ok(Array.isArray(downDef.res.body.templates) && downDef.res.body.templates.length >= 4);
+});
+
+test('mail: circuit site email is included in CC when set', async () => {
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session, { siteEmail: 'store@example.com' });
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const def = await call(app, 'GET', `/api/mail/defaults/${res.body.complaint.id}`, { session });
+  assert.ok(def.res.body.cc.includes('store@example.com'));
+});
+
+test('mail: sends complaint via SMTP with ticket in subject', async () => {
+  lastSmtpMail = null;
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const sent = await call(app, 'POST', '/api/mail/send', { session, body: { complaintId: res.body.complaint.id } });
+  assert.equal(sent.res.statusCode, 200);
+  assert.match(lastSmtpMail.subject, new RegExp(res.body.complaint.ticket));
+  assert.match(lastSmtpMail.subject, /LD-[a-f0-9]{8}/);
+  assert.match(lastSmtpMail.text || lastSmtpMail.body || '', /LinkDesk-Track-ID/);
+  assert.match(lastSmtpMail.to, /care@airtel\.example/);
+  const updated = await store.getComplaint(res.body.complaint.id);
+  assert.equal(updated.mailStatus, 'awaiting_isp');
+});
+
+test('gmail: sync stores the ISP reply in the mail trail', async () => {
+  const { app, store } = await setup();
+  await configureGmail(store);
+  await store.setSetting('gmailTokens', JSON.stringify({ refresh_token: 'x' }));
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const sync = await call(app, 'POST', `/api/gmail/sync/${res.body.complaint.id}`, { session });
+  assert.equal(sync.res.statusCode, 200);
+  assert.equal(sync.res.body.messages.length, 1);
+  assert.equal(sync.res.body.messages[0].direction, 'inbound');
+  assert.match(sync.res.body.messages[0].body, /looking into it/);
+  const trail = await call(app, 'GET', `/api/complaints/${res.body.complaint.id}/messages`, { session });
+  assert.equal(trail.res.body.messages.length, 1);
+  const updated = await store.getComplaint(res.body.complaint.id);
+  assert.ok(updated.gmailThreadId);
+  assert.ok(updated.gmailSyncedAt);
+  assert.equal(updated.mailStatus, 'isp_replied');
+  assert.equal(updated.mailInboundCount, 1);
+  assert.match(updated.mailActivity || '', /ISP reply/);
+});
+
+test('auth: OIDC login route redirects when configured', async () => {
+  const { app, store } = await setup();
+  await configureOidc(store);
+  const { res } = await call(app, 'GET', '/api/auth/oidc/login');
+  assert.equal(res.statusCode, 302);
+  assert.equal(res.redirected, 'https://idp.example/auth');
+});

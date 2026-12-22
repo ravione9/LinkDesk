@@ -1,0 +1,30 @@
+{
+  "name": "linkdesk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LinkDesk — ISP circuit & complaint manager with Gmail mail-trail sync",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/api.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^5.0.1",
+    "express-mysql-session": "^3.0.3",
+    "express-rate-limit": "^7.4.1",
+    "express-session": "^1.18.1",
+    "googleapis": "^144.0.0",
+    "mysql2": "^3.11.5",
+    "nodemailer": "^6.9.16",
+    "openid-client": "^5.7.1"
+  },
+  "devDependencies": {
+    "supertest": "^7.0.0"
+  }
+}

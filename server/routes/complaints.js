@@ -1,0 +1,110 @@
+const crypto = require('crypto');
+
+function ticketFor(dateKey, seq) {
+  return `CMP-${dateKey}-${String(seq).padStart(2, '0')}`;
+}
+
+module.exports = function mountComplaints(app, store, { requireUser, canWrite, requireRole }) {
+  app.get('/api/complaints', requireUser, async (req, res) => {
+    res.json({ complaints: await store.listComplaints() });
+  });
+
+  function isDownIssue(issueType) {
+    const t = String(issueType || '').toLowerCase();
+    return t.includes('down') || t.includes('unreachable') || t.includes('outage');
+  }
+
+  app.post('/api/complaints', requireUser, canWrite, async (req, res) => {
+    const { circuitId, vendorAssetId, issueType, notes } = req.body || {};
+    const issue = String(issueType || 'Link down').slice(0, 80);
+    const now = new Date();
+    const dateKey = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`;
+    const seq = (await store.ticketSeq(dateKey)) + 1;
+    const mailTrackId = `LD-${crypto.randomBytes(4).toString('hex')}`;
+    let complaint;
+    if (vendorAssetId) {
+      const asset = await store.getVendorAsset(vendorAssetId);
+      if (!asset) return res.status(400).json({ error: 'Third-party service not found' });
+      complaint = {
+        id: crypto.randomUUID(),
+        circuitId: null,
+        vendorAssetId: asset.id,
+        ticket: ticketFor(dateKey, seq),
+        mailTrackId,
+        mailCc: '',
+        site: asset.site,
+        isp: asset.vendorName || 'Vendor',
+        accountId: asset.vendorRef || '',
+        issueType: issue,
+        notes: String(notes || '').slice(0, 5000),
+        raisedAt: now,
+        status: 'open',
+        resolvedAt: null,
+        autoResolved: 0
+      };
+      const created = await store.createComplaint(complaint);
+      if (isDownIssue(issue) && !asset.downSince) {
+        await store.updateVendorAsset(asset.id, { downSince: now });
+      }
+      return res.status(201).json({ complaint: created });
+    }
+    const circuit = await store.getCircuit(circuitId);
+    if (!circuit) return res.status(400).json({ error: 'Circuit not found' });
+    complaint = {
+      id: crypto.randomUUID(),
+      circuitId: circuit.id,
+      vendorAssetId: null,
+      ticket: ticketFor(dateKey, seq),
+      mailTrackId,
+      mailCc: '',
+      site: circuit.site,
+      isp: circuit.isp,
+      accountId: circuit.accountId || '',
+      issueType: issue,
+      notes: String(notes || '').slice(0, 5000),
+      raisedAt: now,
+      status: 'open',
+      resolvedAt: null,
+      autoResolved: 0
+    };
+    const created = await store.createComplaint(complaint);
+    if (isDownIssue(issue) && !circuit.downSince) {
+      await store.updateCircuit(circuit.id, { downSince: now });
+    }
+    res.status(201).json({ complaint: created });
+  });
+
+  app.patch('/api/complaints/:id', requireUser, canWrite, async (req, res) => {
+    const existing = await store.getComplaint(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Complaint not found' });
+    const patch = {};
+    if (req.body?.notes !== undefined) patch.notes = String(req.body.notes).slice(0, 5000);
+    if (req.body?.mailCc !== undefined) patch.mailCc = String(req.body.mailCc).slice(0, 4000);
+    if (req.body?.issueType !== undefined) patch.issueType = String(req.body.issueType).slice(0, 80);
+    if (req.body?.status !== undefined) {
+      if (!['open', 'resolved'].includes(req.body.status)) return res.status(400).json({ error: 'Invalid status' });
+      patch.status = req.body.status;
+      patch.resolvedAt = req.body.status === 'resolved' ? new Date() : null;
+      if (req.body.status === 'open') patch.autoResolved = 0;
+    }
+    const complaint = await store.updateComplaint(req.params.id, patch);
+    if (patch.status === 'resolved' && complaint.circuitId) {
+      const open = await store.openComplaintsForCircuit(complaint.circuitId);
+      if (!open.length) await store.updateCircuit(complaint.circuitId, { downSince: null });
+    }
+    if (patch.status === 'resolved' && complaint.vendorAssetId) {
+      const open = await store.openComplaintsForVendorAsset(complaint.vendorAssetId);
+      if (!open.length) await store.updateVendorAsset(complaint.vendorAssetId, { downSince: null });
+    }
+    res.json({ complaint });
+  });
+
+  app.get('/api/complaints/:id/messages', requireUser, async (req, res) => {
+    res.json({ messages: await store.listMessages(req.params.id) });
+  });
+
+  app.delete('/api/complaints/:id', requireUser, requireRole('admin'), async (req, res) => {
+    await store.updateComplaint(req.params.id, { status: 'resolved', resolvedAt: new Date() });
+    res.json({ ok: true });
+  });
+};

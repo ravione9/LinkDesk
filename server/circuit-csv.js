@@ -1,0 +1,216 @@
+/** Normalize CSV row keys (flexible headers) to circuit API fields. */
+
+const HEADER_MAP = {
+  site: 'site',
+  location: 'site',
+  'site name': 'site',
+  address: 'address',
+  'site address': 'address',
+  site_email: 'siteEmail',
+  siteemail: 'siteEmail',
+  'site email': 'siteEmail',
+  'site mail id': 'siteEmail',
+  sitemail: 'siteEmail',
+  sm_name: 'smName',
+  smname: 'smName',
+  'sm name': 'smName',
+  'store manager': 'smName',
+  'site manager': 'smName',
+  sm_number: 'smPhone',
+  smnumber: 'smPhone',
+  'sm number': 'smPhone',
+  'sm phone': 'smPhone',
+  'sm mobile': 'smPhone',
+  isp: 'isp',
+  account_id: 'accountId',
+  accountid: 'accountId',
+  'account id': 'accountId',
+  'customer id': 'accountId',
+  link_type: 'linkType',
+  linktype: 'linkType',
+  plan: 'plan',
+  bandwidth_mbps: 'bandwidthMbps',
+  bandwidth: 'bandwidthMbps',
+  ip_address: 'ipAddress',
+  ip: 'ipAddress',
+  monthly_cost: 'monthlyCost',
+  cost: 'monthlyCost',
+  renewal_date: 'renewalDate',
+  renewal: 'renewalDate',
+  support_email: 'supportEmail',
+  supportemail: 'supportEmail',
+  support_phone: 'supportPhone',
+  supportphone: 'supportPhone',
+  escalation_email: 'escalationEmail',
+  escalation: 'escalationEmail',
+  notes: 'notes',
+  vendor_name: 'vendorName',
+  vendor: 'vendorName',
+  msp: 'vendorName',
+  service_category: 'serviceCategory',
+  category: 'serviceCategory',
+  service_label: 'serviceLabel',
+  service: 'serviceLabel',
+  link_count: 'linkCount',
+  quantity: 'linkCount',
+  device_brand: 'deviceBrand',
+  device_model: 'deviceModel',
+  device_serial: 'deviceSerial',
+  vendor_ref: 'vendorRef',
+  'contract ref': 'vendorRef'
+};
+
+function normHeader(h) {
+  return String(h || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function mapRowFields(row) {
+  const out = {};
+  for (const [rawKey, val] of Object.entries(row)) {
+    const key = HEADER_MAP[normHeader(rawKey)];
+    if (!key || val === undefined || val === null) continue;
+    const s = String(val).trim();
+    if (!s) continue;
+    if (key === 'bandwidthMbps' || key === 'monthlyCost' || key === 'linkCount') {
+      const n = Number(s.replace(/[^\d.]/g, ''));
+      out[key] = Number.isFinite(n) ? n : null;
+    } else {
+      out[key] = s;
+    }
+  }
+  return out;
+}
+
+function rowToCircuit(row) {
+  const mapped = mapRowFields(row);
+  const {
+    vendorName, serviceCategory, serviceLabel, linkCount, deviceBrand, deviceModel, deviceSerial, vendorRef,
+    ...circuit
+  } = mapped;
+  return circuit;
+}
+
+const VENDOR_CATEGORIES = new Set(['managed_link', 'firewall', 'wifi', 'other']);
+
+function normalizeCategory(raw) {
+  const t = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
+  if (VENDOR_CATEGORIES.has(t)) return t;
+  if (t.includes('wifi') || t.includes('wi-fi')) return 'wifi';
+  if (t.includes('firewall') || t.includes('forti') || t.includes('meraki')) return 'firewall';
+  if (t.includes('link') || t.includes('wan')) return 'managed_link';
+  return 'managed_link';
+}
+
+/** CSV row → { kind: 'circuit'|'vendor', data } */
+function parseInventoryRow(row) {
+  const mapped = mapRowFields(row);
+  const vendorName = mapped.vendorName;
+  if (vendorName) {
+    return {
+      kind: 'vendor',
+      data: {
+        vendorName,
+        site: mapped.site || '',
+        address: mapped.address || '',
+        siteEmail: mapped.siteEmail || '',
+        smName: mapped.smName || '',
+        smPhone: mapped.smPhone || '',
+        category: normalizeCategory(mapped.serviceCategory),
+        label: mapped.serviceLabel || '',
+        quantity: mapped.linkCount != null ? mapped.linkCount : 1,
+        deviceBrand: mapped.deviceBrand || '',
+        deviceModel: mapped.deviceModel || '',
+        deviceSerial: mapped.deviceSerial || '',
+        vendorRef: mapped.vendorRef || mapped.accountId || '',
+        plan: mapped.plan || '',
+        bandwidthMbps: mapped.bandwidthMbps != null ? mapped.bandwidthMbps : null,
+        supportEmail: mapped.supportEmail || '',
+        supportPhone: mapped.supportPhone || '',
+        escalationEmail: mapped.escalationEmail || '',
+        notes: mapped.notes || ''
+      }
+    };
+  }
+  const circuit = rowToCircuit(row);
+  return { kind: 'circuit', data: circuit };
+}
+
+const EXPORT_HEADERS = [
+  'site', 'address', 'site_email', 'sm_name', 'sm_number', 'isp', 'account_id', 'link_type',
+  'plan', 'bandwidth_mbps', 'ip_address', 'monthly_cost', 'renewal_date',
+  'support_email', 'support_phone', 'escalation_email', 'notes',
+  'vendor_name', 'service_category', 'service_label', 'link_count', 'device_brand', 'device_model',
+  'device_serial', 'vendor_ref'
+];
+
+function circuitToExportRow(c) {
+  return {
+    site: c.site || '',
+    address: c.address || '',
+    site_email: c.siteEmail || '',
+    sm_name: c.smName || '',
+    sm_number: c.smPhone || '',
+    isp: c.isp || '',
+    account_id: c.accountId || '',
+    link_type: c.linkType || '',
+    plan: c.plan || '',
+    bandwidth_mbps: c.bandwidthMbps != null ? c.bandwidthMbps : '',
+    ip_address: c.ipAddress || '',
+    monthly_cost: c.monthlyCost != null ? c.monthlyCost : '',
+    renewal_date: c.renewalDate || '',
+    support_email: c.supportEmail || '',
+    support_phone: c.supportPhone || '',
+    escalation_email: c.escalationEmail || '',
+    notes: c.notes || '',
+    vendor_name: '',
+    service_category: '',
+    service_label: '',
+    link_count: '',
+    device_brand: '',
+    device_model: '',
+    device_serial: '',
+    vendor_ref: ''
+  };
+}
+
+function vendorAssetToExportRow(a) {
+  const base = circuitToExportRow({
+    site: a.site,
+    address: a.address,
+    siteEmail: a.siteEmail,
+    smName: a.smName,
+    smPhone: a.smPhone,
+    isp: '',
+    accountId: '',
+    linkType: '',
+    plan: a.plan,
+    bandwidthMbps: a.bandwidthMbps,
+    ipAddress: '',
+    monthlyCost: null,
+    renewalDate: null,
+    supportEmail: a.supportEmail,
+    supportPhone: a.supportPhone,
+    escalationEmail: a.escalationEmail,
+    notes: a.notes
+  });
+  return {
+    ...base,
+    vendor_name: a.vendorName || '',
+    service_category: a.category || 'managed_link',
+    service_label: a.label || '',
+    link_count: a.quantity != null ? a.quantity : 1,
+    device_brand: a.deviceBrand || '',
+    device_model: a.deviceModel || '',
+    device_serial: a.deviceSerial || '',
+    vendor_ref: a.vendorRef || ''
+  };
+}
+
+function exportRowValues(obj) {
+  return EXPORT_HEADERS.map((h) => obj[h] ?? '');
+}
+
+module.exports = {
+  rowToCircuit, parseInventoryRow, EXPORT_HEADERS, circuitToExportRow, vendorAssetToExportRow,
+  exportRowValues, HEADER_MAP
+};

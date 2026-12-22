@@ -1,0 +1,257 @@
+const { google } = require('googleapis');
+const settings = require('./settings');
+const { gmailSearchQuery, trackTerms } = require('./mail-util');
+
+const SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'];
+
+async function oauthClient(store) {
+  if (!(await settings.isGmailConfigured(store))) return null;
+  const gmail = await settings.getGmailConfig(store);
+  const baseUrl = await settings.getBaseUrl(store);
+  return new google.auth.OAuth2(
+    gmail.clientId,
+    gmail.clientSecret,
+    settings.gmailRedirectUri(baseUrl)
+  );
+}
+
+async function listMailboxes(store) {
+  const raw = await store.getSetting('gmailMailboxes');
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    } catch (e) { /* migrate legacy */ }
+  }
+  const leg = await store.getSetting('gmailTokens');
+  if (!leg) return [];
+  try {
+    const tokens = JSON.parse(leg);
+    const email = (await store.getSetting('gmailEmail')) || 'connected';
+    const boxes = [{ id: '1', email, tokens }];
+    await store.setSetting('gmailMailboxes', JSON.stringify(boxes));
+    return boxes;
+  } catch (e) {
+    return [];
+  }
+}
+
+async function saveMailbox(store, email, tokens) {
+  const boxes = await listMailboxes(store);
+  const normalized = String(email || '').trim().toLowerCase();
+  const idx = boxes.findIndex((b) => String(b.email || '').toLowerCase() === normalized);
+  const row = {
+    id: idx >= 0 ? boxes[idx].id : String(Date.now()),
+    email: normalized || String(email || '').trim(),
+    tokens
+  };
+  if (idx >= 0) boxes[idx] = { ...boxes[idx], ...row };
+  else boxes.push(row);
+  await store.setSetting('gmailMailboxes', JSON.stringify(boxes));
+  if (boxes[0]?.email) await store.setSetting('gmailEmail', boxes[0].email);
+  return boxes;
+}
+
+async function removeMailbox(store, email) {
+  const normalized = String(email || '').trim().toLowerCase();
+  const boxes = (await listMailboxes(store)).filter((b) => String(b.email).toLowerCase() !== normalized);
+  await store.setSetting('gmailMailboxes', JSON.stringify(boxes));
+  if (boxes[0]?.email) await store.setSetting('gmailEmail', boxes[0].email);
+  return boxes;
+}
+
+async function authUrl(store, state) {
+  const client = await oauthClient(store);
+  if (!client) throw new Error('Gmail API credentials are not configured');
+  return client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: SCOPES, state });
+}
+
+async function exchangeCode(store, code) {
+  const client = await oauthClient(store);
+  if (!client) throw new Error('Gmail API credentials are not configured');
+  const { tokens } = await client.getToken(code);
+  return tokens;
+}
+
+async function loadTokens(store) {
+  const boxes = await listMailboxes(store);
+  return boxes.length ? boxes[0].tokens : null;
+}
+
+async function listGmailApiClients(store) {
+  const boxes = await listMailboxes(store);
+  const clients = [];
+  for (const box of boxes) {
+    if (!box.tokens) continue;
+    const auth = await oauthClient(store);
+    if (!auth) continue;
+    auth.setCredentials(box.tokens);
+    auth.on('tokens', (fresh) => {
+      saveMailbox(store, box.email, { ...box.tokens, ...fresh }).catch(() => {});
+    });
+    clients.push({
+      email: String(box.email || '').toLowerCase(),
+      gmail: google.gmail({ version: 'v1', auth })
+    });
+  }
+  return clients;
+}
+
+function header(payload, name) {
+  const h = (payload?.headers || []).find((x) => x.name.toLowerCase() === name.toLowerCase());
+  return h ? h.value : '';
+}
+function decodeBody(data) {
+  if (!data) return '';
+  try { return Buffer.from(data.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'); } catch (e) { return ''; }
+}
+function extractText(payload) {
+  if (!payload) return '';
+  if (payload.mimeType === 'text/plain' && payload.body?.data) return decodeBody(payload.body.data);
+  const parts = payload.parts || [];
+  for (const p of parts) {
+    const t = extractText(p);
+    if (t) return t;
+  }
+  if (payload.mimeType === 'text/html' && payload.body?.data) {
+    return decodeBody(payload.body.data).replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  return '';
+}
+
+function messageMatches(msg, complaint) {
+  const hay = `${msg.subject || ''} ${msg.body || ''} ${msg.snippet || ''}`.toLowerCase();
+  return trackTerms(complaint).some((t) => hay.includes(String(t).toLowerCase()));
+}
+
+function stamp(d) {
+  if (!d) return 'unknown time';
+  return new Date(d).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}
+
+function applyMailSummary(complaint, messages, prevInboundIds) {
+  const inbound = messages.filter((m) => m.direction === 'inbound');
+  const outbound = messages.filter((m) => m.direction === 'outbound');
+  const sorted = messages.slice().sort((a, b) => new Date(b.sentAt || 0) - new Date(a.sentAt || 0));
+  const latest = sorted[0] || null;
+  const latestInbound = inbound.slice().sort((a, b) => new Date(b.sentAt || 0) - new Date(a.sentAt || 0))[0] || null;
+  let mailStatus = 'none';
+  if (inbound.length) mailStatus = 'isp_replied';
+  else if (outbound.length) mailStatus = 'awaiting_isp';
+
+  let mailActivity = String(complaint.mailActivity || '').trim();
+  const lines = [];
+  for (const m of inbound) {
+    if (prevInboundIds.has(m.gmailMessageId)) continue;
+    const preview = (m.snippet || m.body || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    lines.push(`[${stamp(m.sentAt)}] ISP (${m.fromAddr || 'unknown'}): ${preview}`);
+  }
+  if (lines.length) mailActivity = (mailActivity ? mailActivity + '\n' : '') + lines.join('\n');
+
+  return {
+    mailStatus,
+    lastMailAt: latestInbound?.sentAt || latest?.sentAt || null,
+    lastMailSnippet: (latestInbound?.snippet || latestInbound?.body || latest?.snippet || '').slice(0, 512),
+    mailInboundCount: inbound.length,
+    mailActivity,
+    newInbound: lines.length
+  };
+}
+
+async function collectThreads(store, complaint) {
+  const clients = await listGmailApiClients(store);
+  if (!clients.length) throw new Error('Gmail is not connected');
+  const q = gmailSearchQuery(complaint);
+  if (!q) throw new Error('Complaint has no trackable mail reference');
+
+  const messagesById = new Map();
+  const allThreadIds = new Set();
+  if (complaint.gmailThreadId) allThreadIds.add(complaint.gmailThreadId);
+
+  for (const { email: meEmail, gmail } of clients) {
+    const threadIds = new Set();
+    if (complaint.gmailThreadId) threadIds.add(complaint.gmailThreadId);
+    let pageToken;
+    do {
+      const res = await gmail.users.messages.list({ userId: 'me', q, maxResults: 100, pageToken });
+      for (const m of res.data.messages || []) if (m.threadId) threadIds.add(m.threadId);
+      pageToken = res.data.nextPageToken;
+    } while (pageToken && threadIds.size < 50);
+
+    for (const threadId of threadIds) {
+      allThreadIds.add(threadId);
+      const thread = await gmail.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
+      for (const msg of thread.data.messages || []) {
+        if (messagesById.has(msg.id)) continue;
+        const from = header(msg.payload, 'From');
+        const dateHeader = header(msg.payload, 'Date');
+        const sentAt = msg.internalDate ? new Date(Number(msg.internalDate)) : (dateHeader ? new Date(dateHeader) : null);
+        const fromEmail = (from.match(/<([^>]+)>/) || [null, from])[1].toLowerCase();
+        const row = {
+          gmailMessageId: msg.id,
+          threadId,
+          fromAddr: from,
+          toAddr: header(msg.payload, 'To'),
+          subject: header(msg.payload, 'Subject'),
+          snippet: msg.snippet || '',
+          body: extractText(msg.payload).slice(0, 50000),
+          sentAt: sentAt && !isNaN(sentAt) ? sentAt.toISOString() : null,
+          direction: meEmail && fromEmail === meEmail ? 'outbound' : 'inbound',
+          mailbox: meEmail
+        };
+        if (messageMatches(row, complaint)) messagesById.set(msg.id, row);
+      }
+    }
+  }
+
+  return { messages: [...messagesById.values()], threadIds: allThreadIds };
+}
+
+async function syncComplaint(store, complaint) {
+  const prevMessages = await store.listMessages(complaint.id);
+  const prevInboundIds = new Set(prevMessages.filter((m) => m.direction === 'inbound').map((m) => m.gmailMessageId));
+  const { messages, threadIds } = await collectThreads(store, complaint);
+  const firstThread = [...threadIds][0] || null;
+  const stored = await store.upsertMessages(complaint.id, messages);
+  const summary = applyMailSummary(complaint, stored, prevInboundIds);
+  await store.updateComplaint(complaint.id, {
+    gmailThreadId: firstThread,
+    gmailSyncedAt: new Date(),
+    ...summary
+  });
+  return {
+    messages: stored,
+    threads: threadIds.size,
+    mailStatus: summary.mailStatus,
+    newInbound: summary.newInbound,
+    lastMailSnippet: summary.lastMailSnippet,
+    mailboxes: (await listMailboxes(store)).map((b) => b.email)
+  };
+}
+
+async function syncOpenComplaints(store) {
+  if (!(await settings.isGmailConfigured(store))) return { synced: 0, skipped: 'not_configured' };
+  if (!(await listMailboxes(store)).length) return { synced: 0, skipped: 'not_connected' };
+  const open = (await store.listComplaints()).filter((c) => c.status === 'open');
+  let synced = 0;
+  let newReplies = 0;
+  for (const c of open) {
+    try {
+      const res = await syncComplaint(store, c);
+      synced += 1;
+      newReplies += res.newInbound || 0;
+    } catch (e) { /* skip */ }
+  }
+  return { synced, newReplies, total: open.length };
+}
+
+module.exports = {
+  authUrl,
+  exchangeCode,
+  loadTokens,
+  listMailboxes,
+  saveMailbox,
+  removeMailbox,
+  syncComplaint,
+  syncOpenComplaints
+};
