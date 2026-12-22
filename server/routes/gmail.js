@@ -5,12 +5,16 @@ const { GMAIL_POLL_MS } = require('../constants');
 module.exports = function mountGmail(app, store, { requireUser, canWrite, requireRole }) {
   app.get('/api/gmail/status', requireUser, async (req, res) => {
     const boxes = await gmailApi.listMailboxes(store);
+    const gmail = await settings.gmailAdminView(store, await settings.getBaseUrl(store));
     res.json({
-      configured: await settings.isGmailConfigured(store),
+      configured: gmail.configured,
       connected: boxes.length > 0,
-      email: (await store.getSetting('gmailEmail')) || null,
+      authMode: gmail.authMode,
+      email: boxes[0]?.email || (await store.getSetting('gmailEmail')) || null,
       mailboxes: boxes.map((b) => b.email),
-      redirectUri: settings.gmailRedirectUri(await settings.getBaseUrl(store)),
+      redirectUri: gmail.redirectUri,
+      serviceAccountEmail: gmail.serviceAccountEmail || null,
+      delegationClientId: gmail.delegationClientId || null,
       autoSyncIntervalMs: GMAIL_POLL_MS > 0 ? GMAIL_POLL_MS : null
     });
   });
@@ -19,7 +23,11 @@ module.exports = function mountGmail(app, store, { requireUser, canWrite, requir
     if (!(await settings.isGmailConfigured(store))) {
       return res.status(400).json({ error: 'Configure Gmail API credentials in Integrations first' });
     }
-    res.json({ url: await gmailApi.authUrl(store, 'linkdesk') });
+    try {
+      res.json({ url: await gmailApi.authUrl(store, 'linkdesk') });
+    } catch (err) {
+      res.status(400).json({ error: err.message || 'Cannot start OAuth' });
+    }
   });
 
   app.get('/api/gmail/callback', requireUser, requireRole('admin'), async (req, res) => {

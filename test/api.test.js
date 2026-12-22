@@ -72,7 +72,10 @@ const stubs = {
   bcryptjs: { hashSync: (p) => 'hash:' + p, compareSync: (p, h) => h === 'hash:' + p },
   googleapis: {
     google: {
-      auth: { OAuth2: function () { this.setCredentials = () => {}; this.on = () => {}; this.generateAuthUrl = () => 'https://google.example/auth'; } },
+      auth: {
+        OAuth2: function () { this.setCredentials = () => {}; this.on = () => {}; this.generateAuthUrl = () => 'https://google.example/auth'; },
+        JWT: function () { this.authorize = async () => ({}); }
+      },
       gmail: () => fakeGmail
     }
   },
@@ -497,6 +500,41 @@ test('mail: sends complaint via SMTP with ticket in subject', async () => {
   const updated = await store.getComplaint(res.body.complaint.id);
   assert.equal(updated.mailStatus, 'awaiting_isp');
   assert.match(updated.mailActivity || '', /from admin@test\.com/);
+});
+
+test('settings: Gmail service account mode stores mailboxes', async () => {
+  const { app, store } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const saKey = JSON.stringify({
+    type: 'service_account',
+    client_id: '123456789',
+    client_email: 'linkdesk@project.iam.gserviceaccount.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----\n'
+  });
+  const bad = await call(app, 'PATCH', '/api/settings', {
+    session,
+    body: { gmail: { authMode: 'service_account', serviceAccountKey: saKey, impersonateMailboxes: [] } }
+  });
+  assert.equal(bad.res.statusCode, 400);
+  const ok = await call(app, 'PATCH', '/api/settings', {
+    session,
+    body: {
+      gmail: {
+        authMode: 'service_account',
+        serviceAccountKey: saKey,
+        impersonateMailboxes: ['netsoc@company.com', 'ops@company.com']
+      }
+    }
+  });
+  assert.equal(ok.res.statusCode, 200);
+  assert.equal(ok.res.body.settings.gmail.authMode, 'service_account');
+  const gmailApi = require('../server/gmail');
+  const boxes = await gmailApi.listMailboxes(store);
+  assert.equal(boxes.length, 2);
+  assert.equal(boxes[0].email, 'netsoc@company.com');
+  const status = await call(app, 'GET', '/api/gmail/status', { session });
+  assert.equal(status.res.body.authMode, 'service_account');
+  assert.equal(status.res.body.connected, true);
 });
 
 test('settings: TLS cert/key saved in database (admin only)', async () => {

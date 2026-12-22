@@ -34,7 +34,13 @@ async function load(store) {
     baseUrl: (baseUrl || '').trim() || null,
     cookieSecure: cookieSecure === 'true',
     ops: parseJson(opsRaw, { slaTargetHours: 4, bccGmailOnSend: true }),
-    gmail: parseJson(gmailRaw, { clientId: '', clientSecret: '' }),
+    gmail: parseJson(gmailRaw, {
+      authMode: 'oauth',
+      clientId: '',
+      clientSecret: '',
+      serviceAccountKey: '',
+      impersonateMailboxes: []
+    }),
     smtp: parseJson(smtpRaw, {
       host: '', port: 587, secure: false, user: '', password: '', fromEmail: '', fromName: 'Network Ops', imapHost: '',
       defaultCc: '', ccDirectory: []
@@ -81,13 +87,45 @@ async function getCookieSecure(store) {
   return (await load(store)).cookieSecure;
 }
 
+function parseServiceAccountJson(raw) {
+  if (!raw) return null;
+  try {
+    const j = typeof raw === 'object' ? raw : JSON.parse(String(raw));
+    const email = String(j.client_email || '').trim();
+    const key = String(j.private_key || '').trim();
+    if (!email || !key) return null;
+    return {
+      client_email: email,
+      private_key: key,
+      client_id: String(j.client_id || '').trim()
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function normalizeMailboxList(list) {
+  const src = Array.isArray(list) ? list : String(list || '').split(/[,;\n]+/);
+  return [...new Set(src.map((e) => String(e || '').trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))];
+}
+
 async function getGmailConfig(store) {
-  return (await load(store)).gmail;
+  const g = (await load(store)).gmail || {};
+  return {
+    authMode: g.authMode === 'service_account' ? 'service_account' : 'oauth',
+    clientId: String(g.clientId || '').trim(),
+    clientSecret: String(g.clientSecret || '').trim(),
+    serviceAccountKey: String(g.serviceAccountKey || '').trim(),
+    impersonateMailboxes: normalizeMailboxList(g.impersonateMailboxes || [])
+  };
 }
 
 async function isGmailConfigured(store) {
   const g = await getGmailConfig(store);
-  return !!(String(g.clientId || '').trim() && String(g.clientSecret || '').trim());
+  if (g.authMode === 'service_account') {
+    return !!(parseServiceAccountJson(g.serviceAccountKey) && g.impersonateMailboxes.length);
+  }
+  return !!(g.clientId && g.clientSecret);
 }
 
 async function getSmtpConfig(store) {
@@ -244,7 +282,6 @@ async function saveTlsSettings(store, patch) {
 
 async function getAdminSettings(store) {
   const baseUrl = await getBaseUrl(store);
-  const gmail = await getGmailConfig(store);
   const oidc = await getOidcConfig(store);
   return {
     baseUrl,
@@ -252,13 +289,7 @@ async function getAdminSettings(store) {
     ops: await getOpsConfig(store),
     tls: await tlsAdminView(store),
     smtp: await smtpAdminView(store),
-    gmail: {
-      clientId: gmail.clientId || '',
-      clientSecretSet: !!gmail.clientSecret,
-      clientSecretHint: maskSecret(gmail.clientSecret),
-      redirectUri: gmailRedirectUri(baseUrl),
-      configured: await isGmailConfigured(store)
-    },
+    gmail: await gmailAdminView(store, baseUrl),
     oidc: {
       issuerUrl: oidc.issuerUrl || '',
       clientId: oidc.clientId || '',
@@ -337,14 +368,50 @@ async function saveSmtpSettings(store, patch) {
   invalidate();
 }
 
-async function saveGmailSettings(store, { clientId, clientSecret }) {
+async function gmailAdminView(store, baseUrl) {
+  const gmail = await getGmailConfig(store);
+  const sa = parseServiceAccountJson(gmail.serviceAccountKey);
+  return {
+    authMode: gmail.authMode,
+    clientId: gmail.clientId || '',
+    clientSecretSet: !!gmail.clientSecret,
+    clientSecretHint: maskSecret(gmail.clientSecret),
+    redirectUri: gmailRedirectUri(baseUrl),
+    configured: await isGmailConfigured(store),
+    serviceAccountSet: !!sa,
+    serviceAccountEmail: sa?.client_email || '',
+    delegationClientId: sa?.client_id || '',
+    delegationScope: 'https://www.googleapis.com/auth/gmail.readonly',
+    impersonateMailboxes: gmail.impersonateMailboxes || []
+  };
+}
+
+async function saveGmailSettings(store, patch) {
   const current = await getGmailConfig(store);
   const next = {
-    clientId: clientId !== undefined ? String(clientId).trim() : current.clientId,
-    clientSecret: clientSecret !== undefined && String(clientSecret).trim()
-      ? String(clientSecret).trim()
-      : current.clientSecret
+    authMode: patch.authMode === 'service_account' ? 'service_account'
+      : (patch.authMode === 'oauth' ? 'oauth' : current.authMode),
+    clientId: patch.clientId !== undefined ? String(patch.clientId).trim() : current.clientId,
+    clientSecret: patch.clientSecret !== undefined && String(patch.clientSecret).trim()
+      ? String(patch.clientSecret).trim()
+      : current.clientSecret,
+    serviceAccountKey: patch.serviceAccountKey !== undefined && String(patch.serviceAccountKey).trim()
+      ? String(patch.serviceAccountKey).trim()
+      : current.serviceAccountKey,
+    impersonateMailboxes: patch.impersonateMailboxes !== undefined
+      ? normalizeMailboxList(patch.impersonateMailboxes)
+      : current.impersonateMailboxes
   };
+  if (next.authMode === 'service_account') {
+    if (!parseServiceAccountJson(next.serviceAccountKey)) {
+      throw new Error('Paste the full Google service account JSON (client_email + private_key)');
+    }
+    if (!next.impersonateMailboxes.length) {
+      throw new Error('Add at least one Workspace mailbox email to impersonate');
+    }
+  } else if (!next.clientId || !next.clientSecret) {
+    throw new Error('OAuth mode requires Client ID and Client secret');
+  }
   await store.setSetting('gmailConfig', JSON.stringify(next));
   invalidate();
 }
@@ -391,5 +458,8 @@ module.exports = {
   getTlsConfig,
   getTlsListenConfig,
   saveTlsSettings,
-  tlsAdminView
+  tlsAdminView,
+  parseServiceAccountJson,
+  normalizeMailboxList,
+  gmailAdminView
 };

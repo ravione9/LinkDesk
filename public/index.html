@@ -1931,17 +1931,40 @@ async function openSettings(tab){
       <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationSmtp()">Save SMTP</button></div>
     </div>
     <div class="setpane" id="setPane-gmail" hidden>
-      <p class="hint">Read-only Gmail — matches <b>ticket</b> or <b>LinkDesk track ID</b> in subject/body. Connect multiple mailboxes to scan more inboxes. Open tickets auto-sync every <b>${g.autoSyncIntervalMs?Math.round(g.autoSyncIntervalMs/60000):5} min</b> (server timer).</p>
-      <div class="histlist">${(state.gmail.mailboxes||[]).length?(state.gmail.mailboxes||[]).map(m=>`<div class="hrow"><span>Mailbox</span><span class="when mono" style="display:flex;align-items:center;gap:8px">${esc(m)} <button type="button" class="btn sm ghost" onclick='removeMailbox(${JSON.stringify(m)})'>Remove</button></span></div>`).join(""):`<div class="hrow"><span>Mailboxes</span><span class="when">None connected</span></div>`}</div>
-      <div class="field wide" style="margin-top:12px"><label>Redirect URI (Google Cloud)</label>
-        <div class="copyrow"><input class="mono" readonly value="${gUri}"><button class="btn sm" type="button" onclick='copyText(${JSON.stringify(s.gmail.redirectUri||"")})'>Copy</button></div></div>
-      <div class="fgrid" style="margin-top:10px">
-        <div class="field wide"><label>Client ID</label><input id="int-g-id" value="${esc(s.gmail.clientId||"")}"></div>
-        <div class="field wide"><label>Client secret ${s.gmail.clientSecretSet?`<span class="muted">(saved ${esc(s.gmail.clientSecretHint)})</span>`:""}</label><input id="int-g-sec" type="password" placeholder="${s.gmail.clientSecretSet?"leave blank to keep":"paste secret"}"></div>
+      <p class="hint">Read-only Gmail — matches <b>ticket</b> or <b>LinkDesk track ID</b> in subject/body. Open tickets auto-sync every <b>${g.autoSyncIntervalMs?Math.round(g.autoSyncIntervalMs/60000):5} min</b>.</p>
+      <div class="field wide"><label for="int-g-mode">Authentication</label>
+        <select id="int-g-mode" onchange="toggleGmailAuthPanels()">
+          <option value="oauth" ${(s.gmail.authMode||"oauth")==="oauth"?"selected":""}>OAuth — each user connects a mailbox</option>
+          <option value="service_account" ${s.gmail.authMode==="service_account"?"selected":""}>Service account (Google Workspace)</option>
+        </select></div>
+      <div class="histlist" id="int-g-mailbox-list">${(()=>{
+        const isSa=s.gmail.authMode==="service_account";
+        const boxes=isSa?(s.gmail.impersonateMailboxes||[]):(state.gmail.mailboxes||[]);
+        if(!boxes.length)return `<div class="hrow"><span>Mailboxes</span><span class="when">${isSa?"Set below and save":"None connected"}</span></div>`;
+        return boxes.map(m=>`<div class="hrow"><span>Mailbox</span><span class="when mono" style="display:flex;align-items:center;gap:8px">${esc(m)}${!isSa?` <button type="button" class="btn sm ghost" onclick='removeMailbox(${JSON.stringify(m)})'>Remove</button>`:""}</span></div>`).join("");
+      })()}</div>
+      <div id="int-g-oauth-panel" ${s.gmail.authMode==="service_account"?"hidden":""}>
+        <div class="field wide" style="margin-top:12px"><label>Redirect URI (Google Cloud OAuth client)</label>
+          <div class="copyrow"><input class="mono" readonly value="${gUri}"><button class="btn sm" type="button" onclick='copyText(${JSON.stringify(s.gmail.redirectUri||"")})'>Copy</button></div></div>
+        <div class="fgrid" style="margin-top:10px">
+          <div class="field wide"><label>Client ID</label><input id="int-g-id" value="${esc(s.gmail.clientId||"")}"></div>
+          <div class="field wide"><label>Client secret ${s.gmail.clientSecretSet?`<span class="muted">(saved ${esc(s.gmail.clientSecretHint)})</span>`:""}</label><input id="int-g-sec" type="password" placeholder="${s.gmail.clientSecretSet?"leave blank to keep":"paste secret"}"></div>
+        </div>
       </div>
-      <div class="pfoot" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" type="button" onclick="saveIntegrationGmail()">Save credentials</button><span style="flex:1"></span>
+      <div id="int-g-sa-panel" ${s.gmail.authMode==="service_account"?"":"hidden"} style="margin-top:10px">
+        <p class="hint">Workspace Admin → Security → API controls → Domain-wide delegation: authorize client ID <b>${esc(s.gmail.delegationClientId||"(from JSON after save)")}</b> with scope <code class="mono">${esc(s.gmail.delegationScope||"https://www.googleapis.com/auth/gmail.readonly")}</code>.</p>
+        <div class="fgrid">
+          <div class="field wide"><label>Service account JSON ${s.gmail.serviceAccountSet?`<span class="muted">(saved — ${esc(s.gmail.serviceAccountEmail||"")})</span>`:""}</label>
+            <textarea id="int-g-sa-json" rows="5" class="mono" placeholder='Paste *-key.json contents'></textarea>
+            <input type="file" id="int-g-sa-file" accept=".json,application/json" hidden>
+            <button class="btn sm" type="button" style="margin-top:6px" onclick="$('int-g-sa-file').click()">Upload JSON key</button></div>
+          <div class="field wide"><label>Impersonate mailboxes (one email per line)</label>
+            <textarea id="int-g-sa-boxes" placeholder="netsoc@company.com">${esc((s.gmail.impersonateMailboxes||[]).join("\n"))}</textarea></div>
+        </div>
+      </div>
+      <div class="pfoot" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" type="button" onclick="saveIntegrationGmail()">Save Gmail settings</button><span style="flex:1"></span>
         <button class="btn sm" type="button" onclick="syncAll()" ${g.connected?"":"disabled"}>Sync open tickets</button>
-        <button class="btn primary sm" type="button" onclick="connectGmail()" ${s.gmail.configured?"":"disabled"}>${g.connected?"Add / reconnect mailbox":"Connect Gmail"}</button></div>
+        <button class="btn primary sm" type="button" id="int-g-connect-btn" onclick="connectGmail()" ${s.gmail.authMode==="service_account"||!s.gmail.configured?"hidden":""}>${g.connected?"Add / reconnect mailbox":"Connect Gmail"}</button></div>
     </div>
     <div class="setpane" id="setPane-sso" hidden>
       <div class="field wide"><label>Redirect URI (IdP)</label>
@@ -1981,6 +2004,8 @@ async function openSettings(tab){
   if(cf)cf.onchange=async e=>{const f=e.target.files?.[0];if(f)$("int-t-cert").value=await f.text();};
   const kf=$("int-t-key-file");
   if(kf)kf.onchange=async e=>{const f=e.target.files?.[0];if(f)$("int-t-key").value=await f.text();};
+  const gsf=$("int-g-sa-file");
+  if(gsf)gsf.onchange=async e=>{const f=e.target.files?.[0];if(f)$("int-g-sa-json").value=await f.text();};
   setSettingsTab(tab||state.settingsTab||"general");
   openModal("mGmail");
 }
@@ -2037,12 +2062,25 @@ async function removeMailbox(email){
     toast("Mailbox removed","ok");await refresh();openSettings("gmail");
   }catch(e){toast(e.message,"err");}
 }
+function toggleGmailAuthPanels(){
+  const sa=$("int-g-mode")?.value==="service_account";
+  const op=$("int-g-oauth-panel");const sp=$("int-g-sa-panel");const cb=$("int-g-connect-btn");
+  if(op)op.hidden=sa;if(sp)sp.hidden=!sa;if(cb)cb.hidden=sa;
+}
 async function saveIntegrationGmail(){
-  const body={clientId:$("int-g-id").value.trim()};
-  const sec=$("int-g-sec").value.trim();if(sec)body.clientSecret=sec;
+  const authMode=$("int-g-mode")?.value==="service_account"?"service_account":"oauth";
+  const body={authMode};
+  if(authMode==="oauth"){
+    body.clientId=$("int-g-id").value.trim();
+    const sec=$("int-g-sec").value.trim();if(sec)body.clientSecret=sec;
+  }else{
+    const saJson=$("int-g-sa-json").value.trim();
+    if(saJson)body.serviceAccountKey=saJson;
+    body.impersonateMailboxes=$("int-g-sa-boxes").value.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
+  }
   try{
     await api("/api/settings",{method:"PATCH",body:{gmail:body}});
-    toast("Gmail credentials saved","ok");await refresh();state.integrationSettings=null;
+    toast("Gmail settings saved","ok");await refresh();state.integrationSettings=null;openSettings("gmail");
   }catch(e){toast(e.message,"err");}
 }
 async function saveIntegrationOidc(){

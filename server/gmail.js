@@ -15,7 +15,20 @@ async function oauthClient(store) {
   );
 }
 
+async function usesServiceAccount(store) {
+  const cfg = await settings.getGmailConfig(store);
+  return cfg.authMode === 'service_account';
+}
+
 async function listMailboxes(store) {
+  if (await usesServiceAccount(store)) {
+    const cfg = await settings.getGmailConfig(store);
+    return (cfg.impersonateMailboxes || []).map((email, i) => ({
+      id: String(i + 1),
+      email,
+      authMode: 'service_account'
+    }));
+  }
   const raw = await store.getSetting('gmailMailboxes');
   if (raw) {
     try {
@@ -61,6 +74,9 @@ async function removeMailbox(store, email) {
 }
 
 async function authUrl(store, state) {
+  if (await usesServiceAccount(store)) {
+    throw new Error('Gmail uses a service account — OAuth connect is not required');
+  }
   const client = await oauthClient(store);
   if (!client) throw new Error('Gmail API credentials are not configured');
   return client.generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: SCOPES, state });
@@ -78,9 +94,38 @@ async function loadTokens(store) {
   return boxes.length ? boxes[0].tokens : null;
 }
 
+async function serviceAccountClient(store, impersonateEmail) {
+  const cfg = await settings.getGmailConfig(store);
+  const sa = settings.parseServiceAccountJson(cfg.serviceAccountKey);
+  if (!sa) throw new Error('Service account key is not configured');
+  const subject = String(impersonateEmail || '').trim().toLowerCase();
+  if (!subject) throw new Error('Impersonation mailbox is required');
+  const auth = new google.auth.JWT({
+    email: sa.client_email,
+    key: sa.private_key,
+    scopes: SCOPES,
+    subject
+  });
+  return auth;
+}
+
 async function listGmailApiClients(store) {
   const boxes = await listMailboxes(store);
   const clients = [];
+  if (await usesServiceAccount(store)) {
+    for (const box of boxes) {
+      try {
+        const auth = await serviceAccountClient(store, box.email);
+        clients.push({
+          email: String(box.email || '').toLowerCase(),
+          gmail: google.gmail({ version: 'v1', auth })
+        });
+      } catch (err) {
+        console.warn(`[gmail] Service account client for ${box.email}:`, err.message || err);
+      }
+    }
+    return clients;
+  }
   for (const box of boxes) {
     if (!box.tokens) continue;
     const auth = await oauthClient(store);
