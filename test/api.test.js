@@ -493,8 +493,31 @@ test('mail: sends complaint via SMTP with ticket in subject', async () => {
   assert.match(lastSmtpMail.subject, /LD-[a-f0-9]{8}/);
   assert.match(lastSmtpMail.text || lastSmtpMail.body || '', /LinkDesk-Track-ID/);
   assert.match(lastSmtpMail.to, /care@airtel\.example/);
+  assert.match(lastSmtpMail.from, /admin@test\.com/);
   const updated = await store.getComplaint(res.body.complaint.id);
   assert.equal(updated.mailStatus, 'awaiting_isp');
+  assert.match(updated.mailActivity || '', /from admin@test\.com/);
+});
+
+test('mail: follow-up defaults after ISP replied use Re: and operator signature', async () => {
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const cid = res.body.complaint.id;
+  await call(app, 'POST', '/api/mail/send', { session, body: { complaintId: cid } });
+  await store.updateComplaint(cid, {
+    mailStatus: 'isp_replied',
+    lastMailSnippet: 'Engineer assigned',
+    mailActivity: '[x] Sent via SMTP from op@test.com'
+  });
+  const def = await call(app, 'GET', `/api/mail/defaults/${cid}`, { session });
+  assert.equal(def.res.statusCode, 200);
+  assert.equal(def.res.body.isReply, true);
+  assert.match(def.res.body.subject, /^Re:/i);
+  assert.match(def.res.body.body, /Op/);
+  assert.equal(def.res.body.fromEmail, 'op@test.com');
 });
 
 test('gmail: sync stores the ISP reply in the mail trail', async () => {

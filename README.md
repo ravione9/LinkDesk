@@ -29,6 +29,28 @@ MySQL connection details and `PORT` for the container.
 
 Stop with `docker compose down` (data persists in the `db_data` volume).
 
+## New Linux server (no Docker yet)
+
+On the server (Ubuntu/Debian/RHEL with `sudo`), one script installs Docker,
+clones into `/opt/LinkDesk`, and starts the stack:
+
+```bash
+# From the repo (after clone), or copy scripts/server-full-setup.sh to the server:
+sudo bash scripts/server-full-setup.sh
+```
+
+Optional: open the app port in UFW: `sudo UFW_ALLOW_PORT=1 LINKDESK_PORT=3015 bash scripts/server-full-setup.sh`
+
+From your PC, copy the script then run:
+
+```bash
+scp scripts/server-full-setup.sh linkdesk-server:/tmp/
+ssh linkdesk-server 'sudo bash /tmp/server-full-setup.sh'
+```
+
+Open `http://<server-ip>:3015`, create the admin user, then **Settings** (SMTP,
+Gmail, public URL).
+
 ## Local development (without Docker)
 
 ```bash

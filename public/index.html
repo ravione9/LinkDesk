@@ -634,10 +634,12 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
           <div class="trail-h" style="margin-bottom:0"><h3 style="font-size:12px;margin:0">Template review</h3></div>
           <div class="tmpl-chips" id="mComp-tmplChips" role="group" aria-label="Email templates"></div>
           <div class="tmpl-preview" id="mComp-tmplPreview" aria-live="polite"></div>
+          <p class="hint" id="mComp-replyHint" hidden style="margin:6px 0 0">Follow-up mode — subject starts with Re: and keeps the ticket ref so the ISP sees the same thread.</p>
           <label class="tmpl-review-check"><input type="checkbox" id="mComp-reviewed" onchange="onMailReviewedChange()"> I have reviewed this email and recipients look correct</label>
         </div>
         <div class="mail" id="mComp-compose" style="margin-top:10px">
           <div class="mail-h">
+            <div class="row"><span class="k">From</span><input id="mComp-from" readonly aria-label="From" tabindex="-1" title="Sent as the signed-in operator (SMTP must allow this address)"></div>
             <div class="row"><span class="k">To</span><input id="mComp-to" aria-label="To" oninput="onMailFieldsEdited()"></div>
             <div class="row"><span class="k">Cc</span><input id="mComp-cc" aria-label="Cc" placeholder="Comma-separated" oninput="onMailFieldsEdited()"></div>
             <div class="row cc-pick-row"><span class="k">Quick CC</span><div id="mComp-ccPick" class="ccpick"></div></div>
@@ -1637,11 +1639,22 @@ function emailFor(c,cmp){
     +"\n\nPlease share an update and the expected restoration time.\n\nThanks,\nNetwork Ops";
   return{to:(c?.supportEmail||"").split(/[,;\s]+/).filter(Boolean),cc:(c?.escalationEmail||"").split(/[,;\s]+/).filter(Boolean),subject,body};
 }
+function formatMailFrom(defaults){
+  const fe=defaults?.fromEmail||state.user?.email||"";
+  const fn=defaults?.fromName||state.user?.name||"";
+  if(fe&&fn)return `${fn} <${fe}>`;
+  if(fe)return fe;
+  return state.mail?.fromEmail?"SMTP default ("+state.mail.fromEmail+")":"Configure SMTP in Settings";
+}
 function applyMailDefaults(defaults){
+  const fromEl=$("mComp-from");
+  if(fromEl)fromEl.value=formatMailFrom(defaults);
   $("mComp-to").value=(defaults.to||[]).join(", ");
   $("mComp-cc").value=(defaults.cc||[]).join(", ");
   $("mComp-subj").value=defaults.subject||"";
   $("mComp-body").value=defaults.body||"";
+  state.mailIsReply=!!defaults.isReply;
+  const rh=$("mComp-replyHint");if(rh)rh.hidden=!defaults.isReply;
   if(defaults.templateKey)state.mailTemplateKey=defaults.templateKey;
   if(defaults.templates)state.mailTemplates=defaults.templates;
   updateMailPreview();
@@ -1650,7 +1663,8 @@ function applyMailDefaults(defaults){
 }
 function mailPreviewText(){
   const e=readEmailInputs();
-  return `To: ${e.to.join(", ")||"—"}\n${e.cc.length?"Cc: "+e.cc.join(", ")+"\n":""}Subject: ${e.subject||"—"}\n\n${e.body||""}`;
+  const from=$("mComp-from")?.value||"—";
+  return `From: ${from}\nTo: ${e.to.join(", ")||"—"}\n${e.cc.length?"Cc: "+e.cc.join(", ")+"\n":""}Subject: ${e.subject||"—"}\n\n${e.body||""}`;
 }
 function updateMailPreview(){
   const box=$("mComp-tmplPreview");
@@ -1722,7 +1736,9 @@ function openSendReview(){
   const e=readEmailInputs();
   if(!e.to.length){toast("Add at least one To address","err");return;}
   if(!e.subject.trim()){toast("Subject is required","err");return;}
+  const fromDisplay=$("mComp-from")?.value||formatMailFrom({});
   $("mReview-body").innerHTML=`
+    <div class="rv"><b>From</b>${esc(fromDisplay)}</div>
     <div class="rv"><b>To</b>${esc(e.to.join(", "))}</div>
     ${e.cc.length?`<div class="rv"><b>Cc</b>${esc(e.cc.join(", "))}</div>`:""}
     <div class="rv"><b>Subject</b>${esc(e.subject)}</div>
@@ -2018,6 +2034,7 @@ async function confirmSendComplaintMail(){
     await api("/api/mail/send",{method:"POST",body:{
       complaintId:state.complaintId,
       templateKey:state.mailTemplateKey,
+      replyMode:state.mailIsReply?true:undefined,
       to:e.to.join(","),cc:e.cc.join(","),subject:e.subject,body:e.body
     }});
     closeModal("mMailReview");

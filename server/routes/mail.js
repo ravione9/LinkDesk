@@ -32,7 +32,9 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const vendor = vendorAsset ? await store.getVendor(vendorAsset.vendorId) : null;
     const defaultCc = await settings.getDefaultCcList(store);
     const templateKey = resolveTemplateKey(complaint.issueType, req.query.template);
-    const defaults = mailFor(complaint, circuit, { defaultCc, templateKey, vendorAsset, vendor });
+    const sender = { name: req.user?.name || '', email: req.user?.email || '' };
+    const replyMode = req.query.reply === '0' ? false : (req.query.reply === '1' ? true : undefined);
+    const defaults = mailFor(complaint, circuit, { defaultCc, templateKey, vendorAsset, vendor, sender, replyMode });
     res.json(defaults);
   });
 
@@ -43,8 +45,10 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const vendorAsset = complaint.vendorAssetId ? await store.getVendorAsset(complaint.vendorAssetId) : null;
     const vendor = vendorAsset ? await store.getVendor(vendorAsset.vendorId) : null;
     const defaultCc = await settings.getDefaultCcList(store);
+    const sender = { name: req.user?.name || '', email: req.user?.email || '' };
     const templateKey = resolveTemplateKey(complaint.issueType, req.body?.templateKey);
-    const defaults = mailFor(complaint, circuit, { defaultCc, templateKey, vendorAsset, vendor });
+    const replyMode = req.body?.replyMode === false ? false : (req.body?.replyMode === true ? true : undefined);
+    const defaults = mailFor(complaint, circuit, { defaultCc, templateKey, vendorAsset, vendor, sender, replyMode });
     const to = req.body?.to ? parseEmails(req.body.to) : defaults.to;
     const cc = uniqueEmails([
       defaults.cc,
@@ -61,17 +65,20 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     if (ops.bccGmailOnSend) {
       bcc = uniqueEmails((await gmailApi.listMailboxes(store)).map((b) => b.email));
     }
-    const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body });
+    const from = sender.email ? { name: sender.name || sender.email, email: sender.email } : undefined;
+    const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body, from });
     const ccSaved = cc.join(', ');
     const activity = String(complaint.mailActivity || '').trim();
+    const fromNote = sender.email ? ` from ${sender.email}` : '';
     const line = activityLine(
-      `Sent via SMTP to ${to.join(', ')}${cc.length ? ` (cc: ${cc.join(', ')})` : ''}${bcc.length ? ` (bcc Gmail: ${bcc.join(', ')})` : ''} · ${complaint.ticket} · ${complaint.mailTrackId || ''}`
+      `Sent via SMTP${fromNote} to ${to.join(', ')}${cc.length ? ` (cc: ${cc.join(', ')})` : ''}${bcc.length ? ` (bcc Gmail: ${bcc.join(', ')})` : ''} · ${complaint.ticket} · ${complaint.mailTrackId || ''}`
     );
     await store.updateComplaint(complaint.id, {
       mailStatus: 'awaiting_isp',
       mailCc: ccSaved,
+      lastMailAt: new Date(),
       mailActivity: activity ? `${activity}\n${line}` : line
     });
-    res.json({ ok: true, messageId: sent.messageId, to, cc });
+    res.json({ ok: true, messageId: sent.messageId, to, cc, from: sender.email || null });
   });
 };

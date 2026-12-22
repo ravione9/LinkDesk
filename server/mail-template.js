@@ -84,7 +84,33 @@ function effectiveSupport(asset, vendor) {
   return (asset?.supportEmail || vendor?.supportEmail || '').split(/[,;\s]+/).filter(Boolean);
 }
 
-function mailFor(complaint, circuit, { defaultCc = [], templateKey, vendorAsset = null, vendor = null } = {}) {
+function shouldSuggestReply(complaint) {
+  const st = complaint?.mailStatus || 'none';
+  if (st === 'awaiting_isp' || st === 'isp_replied') return true;
+  return String(complaint?.mailActivity || '').includes('Sent via SMTP');
+}
+
+function replySubject(subject) {
+  const s = String(subject || '').trim();
+  if (/^re:\s/i.test(s)) return s;
+  return `Re: ${s}`;
+}
+
+function followUpBody(complaint, sender) {
+  const track = complaint.mailTrackId || '';
+  const sig = (sender?.name || sender?.email || 'Network Ops').trim();
+  let note = '';
+  if (complaint.mailStatus === 'isp_replied' && complaint.lastMailSnippet) {
+    note = `\n\nRegarding your last update: "${String(complaint.lastMailSnippet).slice(0, 240)}"\n`;
+  }
+  return `Hi team,\n\nFollowing up on ticket ${complaint.ticket}${track ? ` (${track})` : ''} for ${complaint.site} — ${complaint.isp}.${note}\n`
+    + 'Please share the current status and expected resolution time.\n\n'
+    + `Thanks,\n${sig}`;
+}
+
+function mailFor(complaint, circuit, {
+  defaultCc = [], templateKey, vendorAsset = null, vendor = null, sender = null, replyMode
+} = {}) {
   const key = resolveTemplateKey(complaint?.issueType, templateKey);
   const tpl = TEMPLATES[key] || TEMPLATES.other;
   const isVendor = !!(vendorAsset || complaint?.vendorAssetId);
@@ -140,16 +166,25 @@ function mailFor(complaint, circuit, { defaultCc = [], templateKey, vendorAsset 
   const to = isVendor
     ? effectiveSupport(vendorAsset, vendor)
     : (circuit?.supportEmail || '').split(/[,;\s]+/).filter(Boolean);
+  const useReply = replyMode === true || (replyMode !== false && shouldSuggestReply(complaint));
+  const outSubject = useReply ? replySubject(subject) : subject;
+  const outBody = useReply ? followUpBody(complaint, sender) : body;
   return {
     templateKey: key,
-    templateLabel: tpl.label,
+    templateLabel: useReply ? 'Follow-up (same thread)' : tpl.label,
     issueType: tpl.issueType,
     to,
     cc,
-    subject,
-    body,
+    subject: outSubject,
+    body: outBody,
+    isReply: useReply,
+    fromName: sender?.name || '',
+    fromEmail: sender?.email || '',
     templates: listTemplates()
   };
 }
 
-module.exports = { mailFor, listTemplates, resolveTemplateKey, TEMPLATES };
+module.exports = {
+  mailFor, listTemplates, resolveTemplateKey, TEMPLATES,
+  shouldSuggestReply, replySubject, followUpBody
+};
