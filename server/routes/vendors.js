@@ -8,8 +8,8 @@ const CATEGORIES = new Set(['managed_link', 'firewall', 'wifi', 'other']);
 
 const MAX = {
   name: 190, supportEmail: 190, supportPhone: 80, accountManager: 190, portalUrl: 512,
-  site: 190, siteEmail: 190, smName: 190, smPhone: 80, label: 190, deviceBrand: 80, deviceModel: 120,
-  deviceSerial: 120, vendorRef: 120, plan: 190, supportPhone: 80, escalationEmail: 190,
+  site: 190, siteEmail: 4000, smName: 190, smPhone: 80, label: 190, deviceBrand: 80, deviceModel: 120,
+  deviceSerial: 120, vendorRef: 120, plan: 190, supportPhone: 80, escalationEmail: 4000, supportEmail: 4000,
   address: 4000, notes: 8000
 };
 

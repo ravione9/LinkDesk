@@ -76,6 +76,12 @@ const HEADER_MAP = {
   supportphone: 'supportPhone',
   escalation_email: 'escalationEmail',
   escalation: 'escalationEmail',
+  'escalation email': 'escalationEmail',
+  'escalation mail': 'escalationEmail',
+  'escalation email id': 'escalationEmail',
+  'escalation contacts': 'escalationEmail',
+  'lenskart escalation': 'escalationEmail',
+  'store escalation': 'escalationEmail',
   notes: 'notes',
   vendor_name: 'vendorName',
   vendor: 'vendorName',
@@ -167,6 +173,9 @@ function parseInventoryRow(row) {
         isp: mapped.isp || '',
         supportEmail: mapped.supportEmail || '',
         supportPhone: mapped.supportPhone || '',
+        escalationEmail: mapped.escalationEmail || '',
+        siteEmail: mapped.siteEmail || '',
+        accountId: mapped.accountId || '',
         bandwidthMbps: mapped.bandwidthMbps != null ? mapped.bandwidthMbps : null
       }
     };

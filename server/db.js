@@ -77,7 +77,12 @@ async function migrateSchema() {
     `ALTER TABLE circuits MODIFY supportEmail VARCHAR(4000) DEFAULT ''`,
     `ALTER TABLE circuits MODIFY supportPhone VARCHAR(120) DEFAULT ''`,
     `ALTER TABLE vendor_assets MODIFY supportEmail VARCHAR(4000) DEFAULT ''`,
-    `ALTER TABLE vendor_assets MODIFY supportPhone VARCHAR(120) DEFAULT ''`
+    `ALTER TABLE vendor_assets MODIFY supportPhone VARCHAR(120) DEFAULT ''`,
+    `ALTER TABLE circuits MODIFY escalationEmail VARCHAR(4000) DEFAULT ''`,
+    `ALTER TABLE circuits MODIFY siteEmail VARCHAR(4000) DEFAULT ''`,
+    `ALTER TABLE vendor_assets MODIFY escalationEmail VARCHAR(4000) DEFAULT ''`,
+    `ALTER TABLE vendor_assets MODIFY siteEmail VARCHAR(4000) DEFAULT ''`,
+    `ALTER TABLE vendors MODIFY escalationEmail VARCHAR(4000) DEFAULT ''`
   ];
   for (const sql of alters) {
     try {

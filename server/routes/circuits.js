@@ -4,9 +4,42 @@ const FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'acc
 
 const MAX = {
   site: 190, isp: 190, accountId: 120, linkType: 60, plan: 190, ipAddress: 120,
-  siteEmail: 190, smName: 190, smPhone: 120, supportEmail: 4000, supportPhone: 120, escalationEmail: 190,
+  siteEmail: 4000, smName: 190, smPhone: 120, supportEmail: 4000, supportPhone: 120, escalationEmail: 4000,
   address: 4000, notes: 8000
 };
+
+/** On CSV upsert, blank cells must not wipe contacts already saved in LinkDesk. */
+const IMPORT_PRESERVE_IF_EMPTY = new Set([
+  'address', 'siteEmail', 'smName', 'smPhone', 'plan', 'ipAddress', 'monthlyCost', 'renewalDate',
+  'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'bandwidthMbps'
+]);
+
+function pickForImport(body, { upsert = false } = {}) {
+  const out = pick(body);
+  if (!upsert) return out;
+  for (const f of IMPORT_PRESERVE_IF_EMPTY) {
+    if (out[f] === undefined) continue;
+    if (f === 'bandwidthMbps' || f === 'monthlyCost') {
+      if (out[f] == null || out[f] === '') delete out[f];
+    } else if (String(out[f] ?? '').trim() === '') {
+      delete out[f];
+    }
+  }
+  return out;
+}
+
+function omitEmptyImportFields(payload, keys = IMPORT_PRESERVE_IF_EMPTY) {
+  const out = { ...payload };
+  for (const f of keys) {
+    if (!(f in out)) continue;
+    if (f === 'bandwidthMbps' || f === 'monthlyCost') {
+      if (out[f] == null || out[f] === '') delete out[f];
+    } else if (String(out[f] ?? '').trim() === '') {
+      delete out[f];
+    }
+  }
+  return out;
+}
 
 const { normSite, normAccountId, matchKey, legacyMatchKey } = require('../circuit-match');
 
@@ -202,14 +235,16 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
             { isJunkIspCircuit }
           );
           if (hit && mode === 'upsert') {
-            const patch = pick({
+            const patch = pickForImport({
               site: d.site,
               isp: d.isp,
               linkType: d.linkType,
               supportEmail: d.supportEmail,
               supportPhone: d.supportPhone,
+              escalationEmail: d.escalationEmail,
+              siteEmail: d.siteEmail,
               bandwidthMbps: d.bandwidthMbps
-            });
+            }, { upsert: true });
             byKey.delete(matchKey(hit));
             const fresh = await store.updateCircuit(hit.id, patch);
             byKey.set(matchKey(fresh), fresh);
@@ -258,7 +293,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
           const vkey = `${String(assetPayload.site).trim().toLowerCase()}|${vendor.id}|${String(assetPayload.vendorRef).trim().toLowerCase()}`;
           const hit = byVendorKey.get(vkey);
           if (hit && mode === 'upsert') {
-            await store.updateVendorAsset(hit.id, assetPayload);
+            await store.updateVendorAsset(hit.id, omitEmptyImportFields(assetPayload));
             vendorUpdated += 1;
           } else if (!hit || mode === 'create_only') {
             const asset = await store.createVendorAsset({ id: crypto.randomUUID(), ...assetPayload });
@@ -269,7 +304,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
           }
           continue;
         }
-        const data = pick(parsed.data);
+        const data = pickForImport(parsed.data, { upsert: mode === 'upsert' });
         if (!data.site || !data.isp) {
           errors.push({ row: i + 1, error: 'site and isp are required (or use vendor_name for MSP rows)' });
           continue;

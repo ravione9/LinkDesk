@@ -399,6 +399,39 @@ test('circuits: site fields and CSV import upsert', async () => {
   assert.equal(wb.bandwidthMbps, 300);
 });
 
+test('circuits: import upsert keeps escalation when CSV cell empty and updates when set', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  await newCircuit(app, session, {
+    site: 'LKSTESC', escalationEmail: 'esc1@lenskart.com, esc2@lenskart.com', siteEmail: 'store@lenskart.com'
+  });
+  const blank = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      rows: [{ site: 'LKSTESC', isp: 'Airtel', account_id: '432109876', link_type: 'Fiber', bandwidth_mbps: '50' }]
+    }
+  });
+  assert.equal(blank.res.statusCode, 200);
+  let row = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.find((c) => c.site === 'LKSTESC');
+  assert.match(row.escalationEmail, /esc1@lenskart\.com/);
+  assert.equal(row.siteEmail, 'store@lenskart.com');
+  assert.equal(row.bandwidthMbps, 50);
+  const withEsc = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      rows: [{
+        site: 'LKSTESC', isp: 'Airtel', account_id: '432109876', link_type: 'Fiber',
+        escalation_email: 'newesc@lenskart.com'
+      }]
+    }
+  });
+  assert.equal(withEsc.res.statusCode, 200);
+  row = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.find((c) => c.site === 'LKSTESC');
+  assert.equal(row.escalationEmail, 'newesc@lenskart.com');
+});
+
 test('complaints: raising Link down creates ticket and marks circuit down', async () => {
   const { app, store } = await setup();
   const session = await login(app, 'op@test.com');

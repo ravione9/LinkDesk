@@ -29,6 +29,8 @@ HEADER_HINTS = {
     "support_phone": ("isp team contact", "support team phone", "isp telephone", "support phone", "isp phone", "telephone", "contact number", "contact details"),
     "bandwidth_mbps": ("speed", "bandwidth", "mbps"),
     "support_email": ("support team email", "support email", "noc email"),
+    "site_email": ("site mail", "site email", "store mail", "store email"),
+    "escalation_email": ("escalation email", "escalation mail", "escalation contact"),
     "notes": ("otherdirno", "other id", "otherid", "remarks", "notes"),
 }
 
@@ -158,6 +160,8 @@ def main() -> None:
         bw = parse_mbps(cell(row, col.get("bandwidth_mbps")))
         support = cell(row, col.get("support_email"))
         phone = cell(row, col.get("support_phone"))
+        site_email = cell(row, col.get("site_email"))
+        escalation = cell(row, col.get("escalation_email"))
         note = cell(row, col.get("notes"))
 
         if "sdwan" in (subcat or "").lower():
@@ -217,6 +221,10 @@ def main() -> None:
             rec["support_email"] = support
         if phone:
             rec["support_phone"] = phone
+        if site_email:
+            rec["site_email"] = site_email
+        if escalation:
+            rec["escalation_email"] = escalation
         brand = infer_brand(isp + " " + supplier) or isp
         for extra in support_pending.get((site, subcat, brand), []):
             if extra.get("support_email"):

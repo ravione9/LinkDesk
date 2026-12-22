@@ -478,16 +478,16 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <div class="field"><label for="f-ip">Static IP / WAN</label><input id="f-ip" placeholder="e.g. 49.36.x.x"></div>
         <div class="field"><label for="f-cost">Monthly cost (₹)</label><input id="f-cost" type="number" min="0" placeholder="4500"></div>
         <div class="field"><label for="f-renew">Renewal / expiry date</label><input id="f-renew" type="date"></div>
-        <div class="field"><label for="f-email" id="f-email-lbl">Support email *</label><input id="f-email" type="email" required placeholder="care@isp.com or vendor NOC"></div>
+        <div class="field wide"><label for="f-email" id="f-email-lbl">Support email *</label><input id="f-email" type="text" required placeholder="care@isp.com — comma-separated OK"></div>
         <div class="field"><label for="f-phone">Support phone</label><input id="f-phone" placeholder="+91 98xxx xxxxx"></div>
-        <div class="field"><label for="f-esc">Escalation email</label><input id="f-esc" type="email" placeholder="Filled from vendor or ISP"></div>
+        <div class="field wide"><label for="f-esc">Escalation email</label><input id="f-esc" type="text" placeholder="Internal escalation list — comma-separated, also added to complaint Cc"></div>
         <div class="field wide hint" id="f-vendor-hint" hidden>Pick a vendor to auto-fill support &amp; escalation emails (same as circuit template). Override below if this site uses different contacts.</div>
       </div>
       </div>
       <div class="setpane" id="circuitPane-site" hidden>
         <div class="fgrid">
           <div class="field wide"><label for="f-address">Full address</label><textarea id="f-address" placeholder="Store / office address for ISP visits"></textarea></div>
-          <div class="field"><label for="f-sitemail">Site mail ID</label><input id="f-sitemail" type="email" placeholder="store@company.com"></div>
+          <div class="field wide"><label for="f-sitemail">Site mail ID</label><input id="f-sitemail" type="text" placeholder="store@company.com — comma-separated OK, included in complaint Cc"></div>
           <div class="field"><label for="f-smname">SM name</label><input id="f-smname" placeholder="Store / site manager"></div>
           <div class="field"><label for="f-smphone">SM number</label><input id="f-smphone" placeholder="+91 …"></div>
           <div class="field wide"><label for="f-notes">Notes</label><textarea id="f-notes" placeholder="Router location, credentials, local contacts…"></textarea></div>
