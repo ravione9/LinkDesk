@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const settings = require('../settings');
-const { reloadWebListeners } = require('../listen');
+const { reloadWebListeners, expectedListenerModes } = require('../listen');
 
 module.exports = function mountSetup(app, store, { requireUser, requireRole }) {
   app.get('/api/setup/status', async (req, res) => {
@@ -57,6 +57,7 @@ module.exports = function mountSetup(app, store, { requireUser, requireRole }) {
   app.patch('/api/settings', requireUser, requireRole('admin'), async (req, res) => {
     const body = req.body || {};
     let listenersReloaded = null;
+    let tlsReloadJob = null;
     try {
       if (body.app) await settings.saveAppSettings(store, body.app);
       if (body.smtp) await settings.saveSmtpSettings(store, body.smtp);
@@ -67,22 +68,37 @@ module.exports = function mountSetup(app, store, { requireUser, requireRole }) {
         const previousTls = await settings.getTlsListenConfig(store);
         const previousRaw = await store.getSetting('tlsConfig');
         await settings.saveTlsSettings(store, body.tls);
-        try {
-          listenersReloaded = await reloadWebListeners(store, previousTls);
-        } catch (reloadErr) {
-          if (previousRaw != null) {
-            await store.setSetting('tlsConfig', previousRaw);
-            settings.invalidate();
-          }
-          throw new Error(reloadErr.message || 'Could not apply TLS listeners');
-        }
+        const newTls = await settings.getTlsListenConfig(store);
+        listenersReloaded = expectedListenerModes(newTls);
+        tlsReloadJob = { previousTls, previousRaw };
       }
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    res.json({
+    const out = {
       settings: await settings.getAdminSettings(store),
-      listenersReloaded: listenersReloaded ? listenersReloaded.started : null
-    });
+      listenersReloaded,
+      listenersRestarting: !!tlsReloadJob
+    };
+    if (tlsReloadJob && typeof res.on === 'function') {
+      const job = tlsReloadJob;
+      res.on('finish', () => {
+        setImmediate(() => {
+          reloadWebListeners(store, job.previousTls).catch(async (reloadErr) => {
+            console.error('[tls] Listener reload failed:', reloadErr.message || reloadErr);
+            if (job.previousRaw != null) {
+              await store.setSetting('tlsConfig', job.previousRaw);
+              settings.invalidate();
+            }
+            try {
+              await reloadWebListeners(store, job.previousTls);
+            } catch (restoreErr) {
+              console.error('[tls] Could not restore listeners:', restoreErr.message || restoreErr);
+            }
+          });
+        });
+      });
+    }
+    res.json(out);
   });
 };

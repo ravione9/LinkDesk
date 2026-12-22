@@ -134,4 +134,13 @@ async function reloadWebListeners(store, previousTlsCfg) {
   }
 }
 
-module.exports = { startWebListeners, registerApp, reloadWebListeners, closeAllServers };
+function expectedListenerModes(tlsCfg) {
+  const started = [];
+  if (tlsCfg.httpEnabled) started.push('http');
+  if (tlsCfg.httpsEnabled && tlsCfg.certPem && tlsCfg.keyPem) started.push('https');
+  return started;
+}
+
+module.exports = {
+  startWebListeners, registerApp, reloadWebListeners, closeAllServers, expectedListenerModes
+};

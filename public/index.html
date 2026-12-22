@@ -866,7 +866,13 @@ async function drawerResolve(){
 }
 
 async function api(path,opts={}){
-  const res=await fetch(path,{method:opts.method||"GET",headers:{"Content-Type":"application/json"},body:opts.body?JSON.stringify(opts.body):undefined});
+  let res;
+  try{
+    res=await fetch(path,{method:opts.method||"GET",headers:{"Content-Type":"application/json"},body:opts.body?JSON.stringify(opts.body):undefined});
+  }catch(net){
+    const msg=net?.message||"Network error";
+    throw new Error(msg==="Failed to fetch"?"Lost connection to the server (it may be restarting). Wait a few seconds and reload the page.":msg);
+  }
   const data=await res.json().catch(()=>({}));
   const setupPaths=["/api/setup/status","/api/setup"];
   if(res.status===401&&!setupPaths.includes(path)&&path!=="/api/auth/login"){showLogin();throw new Error("auth");}
@@ -2023,12 +2029,21 @@ async function saveIntegrationTls(){
   if(body.httpsEnabled&&cert&&!key){toast("Paste the private key that matches this certificate.","err");return;}
   if(cert)body.certPem=cert;
   if(key)body.keyPem=key;
+  const btn=document.querySelector('[onclick="saveIntegrationTls()"]');
+  if(btn)btn.disabled=true;
   try{
     const r=await api("/api/settings",{method:"PATCH",body:{tls:body}});
-    const modes=r.listenersReloaded?.length?r.listenersReloaded.join(" + "):"HTTP/HTTPS";
-    toast("TLS saved — "+modes+" listeners reloaded","ok");
-    state.integrationSettings=null;await refresh();
+    const modes=r.listenersReloaded?.length?r.listenersReloaded.join(" + "):"listeners";
+    if(r.listenersRestarting){
+      toast("TLS saved — "+modes+" restarting. If this page stops responding, open the app on the new URL/port.","ok");
+      state.integrationSettings=null;
+      setTimeout(()=>refresh().catch(()=>{}),2500);
+    }else{
+      toast("TLS saved — "+modes+" reloaded","ok");
+      state.integrationSettings=null;await refresh();
+    }
   }catch(e){toast(e.message,"err");}
+  finally{if(btn)btn.disabled=false;}
 }
 async function saveIntegrationSmtp(){
   const body={
