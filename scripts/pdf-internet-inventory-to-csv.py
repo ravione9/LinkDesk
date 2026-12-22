@@ -112,6 +112,14 @@ def parse_isp_account(tail: str) -> tuple[str, str]:
         return tail[:-3].strip(), "NA"
     if tail.upper() == "NA":
         return "", "NA"
+    m_lim = re.search(r"^(.+?)\s+(?:Private\s+)?Limited(\d+)\s*$", tail, re.I)
+    if m_lim:
+        isp_part = m_lim.group(1).strip()
+        if isp_part.lower().endswith("private"):
+            isp_part = f"{isp_part} Limited"
+        elif not isp_part.lower().endswith("limited"):
+            isp_part = f"{isp_part} Limited"
+        return isp_part, m_lim.group(2)
     # Trailing numeric account id
     m = re.search(r"^(.+?)\s+(\d{5,})$", tail)
     if m:

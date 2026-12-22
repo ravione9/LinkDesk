@@ -4,6 +4,15 @@
 
 Converted from `internet_data_22-12-26 (1).pdf` (~6k circuit/vendor rows).
 
+**Important:** The PDF only has supplier + account — **no support email, phone, or speed**. For full ISP contacts, export your **Excel** (columns like *ISP Support Team Email ID*, *Speed*) to CSV or run:
+
+```bash
+pip install openpyxl
+python scripts/xlsx-internet-inventory-to-csv.py "internet_data.xlsx" data/internet_full_linkdesk_import.csv
+```
+
+Then import that file (upsert) so `support_email`, `support_phone`, and `bandwidth_mbps` update existing links.
+
 **Import in LinkDesk**
 
 1. **Link inventory** → **Inventory CSV** (downloads this file), or open  

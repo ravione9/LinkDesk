@@ -364,6 +364,25 @@ test('circuits: site fields and CSV import upsert', async () => {
   });
   assert.equal(sdwan.res.statusCode, 200);
   assert.equal(sdwan.res.body.vendorCreated + sdwan.res.body.vendorUpdated, 1);
+  const support = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      rows: [{
+        store_code: 'LKST4543',
+        'internet supplier name': 'Webvines Test',
+        account_id: '1005',
+        Speed: '300MBPS',
+        'ISP Support Team Email ID': 'noc@test.isp, care@test.isp',
+        'ISP Support Phone': '1800123456'
+      }]
+    }
+  });
+  assert.equal(support.res.statusCode, 200);
+  const wb = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits
+    .find((c) => c.site === 'LKST4543' && c.accountId === '1005');
+  assert.equal(wb.supportEmail, 'noc@test.isp, care@test.isp');
+  assert.equal(wb.bandwidthMbps, 300);
 });
 
 test('complaints: raising Link down creates ticket and marks circuit down', async () => {
