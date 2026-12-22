@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const auth = require('./auth');
 const gmailApi = require('./gmail');
@@ -71,6 +72,11 @@ function createApp({ store, sessionMw }) {
   mountComplaints(app, store, auth);
   mountMail(app, store, auth);
   mountGmail(app, store, auth);
+
+  const dataDir = path.join(__dirname, '..', 'data');
+  if (fs.existsSync(dataDir)) {
+    app.use('/import-data', express.static(dataDir, { index: false, dotfiles: 'deny' }));
+  }
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));

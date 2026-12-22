@@ -8,6 +8,7 @@ RUN apk add --no-cache iputils-ping \
 
 COPY server ./server
 COPY public ./public
+COPY data ./data
 
 ENV NODE_ENV=production
 ENV LINKDESK_USE_ENV_PORTS=1

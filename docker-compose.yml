@@ -35,6 +35,8 @@ services:
       GMAIL_POLL_MS: ${GMAIL_POLL_MS:-300000}
       ILL_PING_INTERVAL_MS: ${ILL_PING_INTERVAL_MS:-60000}
       ILL_DOWN_ALERT_MS: ${ILL_DOWN_ALERT_MS:-300000}
+    volumes:
+      - ./data:/app/data:ro
     depends_on:
       db:
         condition: service_healthy

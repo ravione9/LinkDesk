@@ -4,7 +4,13 @@
 
 Converted from `internet_data_22-12-26 (1).pdf` (~6k circuit/vendor rows).
 
-**Import in LinkDesk:** **Link inventory** → **Import CSV** → choose this file → **OK** to upsert on `site` + `isp` + `account_id`.
+**Import in LinkDesk**
+
+1. **Link inventory** → **Inventory CSV** (downloads this file), or open  
+   `https://your-host:3015/import-data/internet_data_22-12-26_linkdesk_import.csv`
+2. **Import CSV** → select the downloaded file → **OK** to upsert on `site` + `isp` + `account_id`.
+
+On the server host the file is also at `/opt/LinkDesk/data/…` (not inside the container unless `data` is mounted — use the link above from your browser).
 
 | PDF column | CSV column |
 | --- | --- |
