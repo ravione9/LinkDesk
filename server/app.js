@@ -51,6 +51,7 @@ function createApp({ store, sessionMw }) {
       analytics: computeOverview(complaints, circuits, ops),
       mail: {
         smtpConfigured: await settings.isSmtpConfigured(store),
+        gmailConnected: !!(await gmailApi.listMailboxes(store)).length,
         defaultCc: await settings.getDefaultCcList(store),
         ccDirectory: await settings.getCcDirectory(store)
       },

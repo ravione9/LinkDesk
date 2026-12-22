@@ -156,13 +156,7 @@ function mailFor(complaint, circuit, {
     + rows.map(([k, v]) => `${k}: ${v}`).join('\n')
     + (track ? `\n\n---\nLinkDesk-Track-ID: ${track}\n` : '\n')
     + `\n${tpl.closing}\n\nThanks,\nNetwork Ops`;
-  const savedCc = parseEmails(complaint.mailCc);
-  const cc = uniqueEmails([
-    parseEmails(contact.siteEmail),
-    (contact.escalationEmail || '').split(/[,;\s]+/).filter(Boolean),
-    savedCc,
-    defaultCc
-  ]);
+  const cc = buildComplaintCcList({ complaint, contact, vendor, defaultCc });
   const to = isVendor
     ? effectiveSupport(vendorAsset, vendor)
     : (circuit?.supportEmail || '').split(/[,;\s]+/).filter(Boolean);
@@ -184,7 +178,30 @@ function mailFor(complaint, circuit, {
   };
 }
 
+/** CC for first ISP mail: site contact, link + vendor escalation, saved CC, SMTP defaults. */
+function buildComplaintCcList({ complaint, contact, vendor, defaultCc = [] }) {
+  const savedCc = parseEmails(complaint?.mailCc);
+  return uniqueEmails([
+    parseEmails(contact?.siteEmail),
+    parseEmails(contact?.escalationEmail),
+    parseEmails(vendor?.escalationEmail),
+    savedCc,
+    defaultCc
+  ]);
+}
+
+function initialMailCcForLink({ circuit, vendorAsset, vendor, defaultCc = [] }) {
+  const contact = vendorAsset || circuit || {};
+  return buildComplaintCcList({
+    complaint: { mailCc: '' },
+    contact,
+    vendor: vendor || null,
+    defaultCc
+  }).join(', ');
+}
+
 module.exports = {
   mailFor, listTemplates, resolveTemplateKey, TEMPLATES,
-  shouldSuggestReply, replySubject, followUpBody
+  shouldSuggestReply, replySubject, followUpBody,
+  buildComplaintCcList, initialMailCcForLink
 };

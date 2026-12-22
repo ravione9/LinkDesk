@@ -527,6 +527,23 @@ test('mail: templates differ by issue type', async () => {
   assert.ok(Array.isArray(downDef.res.body.templates) && downDef.res.body.templates.length >= 4);
 });
 
+test('mail: escalation email is in CC on defaults and first SMTP send', async () => {
+  lastSmtpMail = null;
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session, { escalationEmail: 'escalation@isp.example' });
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const def = await call(app, 'GET', `/api/mail/defaults/${res.body.complaint.id}`, { session });
+  assert.ok(def.res.body.cc.includes('escalation@isp.example'));
+  const sent = await call(app, 'POST', '/api/mail/send', {
+    session,
+    body: { complaintId: res.body.complaint.id, to: 'noc@isp.example' }
+  });
+  assert.equal(sent.res.statusCode, 200);
+  assert.match(String(Array.isArray(lastSmtpMail.cc) ? lastSmtpMail.cc.join(',') : lastSmtpMail.cc || ''), /escalation@isp\.example/);
+});
+
 test('mail: circuit site email is included in CC when set', async () => {
   const { app, store } = await setup();
   await configureSmtp(store);

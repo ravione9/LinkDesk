@@ -660,7 +660,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
   </div>
   <footer class="drawer-foot">
     <span id="mComp-logged" class="hint" style="flex:1;min-width:120px"></span>
-    <button class="btn sm" type="button" id="mComp-esc" onclick="escalateComplaintMail()" hidden>Escalation → To</button>
+    <button class="btn sm" type="button" id="mComp-esc" onclick="escalateComplaintMail()" hidden>Escalation → Cc</button>
     <button class="btn sm" type="button" onclick="copyEmail()">Copy</button>
     <a class="btn sm" id="mComp-mailto" href="#">Mail app</a>
     <button class="btn primary sm" type="button" id="mComp-send" onclick="openSendReview()" disabled>Review &amp; send</button>
@@ -675,9 +675,11 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
     <h2 id="mReview-t">Confirm send to ISP</h2>
     <p class="psub">Last check before your mail server sends this complaint.</p>
     <div class="review-sheet" id="mReview-body"></div>
+    <label class="tmpl-review-check" style="display:block;margin:12px 0 0"><input type="checkbox" id="mReview-reviewed" onchange="updateReviewConfirmState()"> I confirm To/Cc (including escalation) and the message are correct</label>
+    <p class="hint" id="mReview-sendHint" style="margin:8px 0 0"></p>
     <div class="pfoot">
       <button type="button" class="btn" onclick="closeModal('mMailReview')">Back to edit</button>
-      <button type="button" class="btn primary" id="mReview-confirm" onclick="confirmSendComplaintMail()">Send via mail server</button>
+      <button type="button" class="btn primary" id="mReview-confirm" onclick="confirmSendComplaintMail()" disabled>Send</button>
     </div>
   </div>
 </div>
@@ -1697,13 +1699,40 @@ function onMailFieldsEdited(){
   updateSendButtonState();
 }
 function onMailReviewedChange(){updateSendButtonState();}
+function mailOutboundReady(){
+  return !!(state.mail?.smtpConfigured||state.mail?.gmailConnected||state.gmail?.connected);
+}
+function mailSendVia(){
+  if(state.mail?.smtpConfigured)return "smtp";
+  if(state.mail?.gmailConnected||state.gmail?.connected)return "gmail_draft";
+  return "none";
+}
 function updateSendButtonState(){
   const btn=$("mComp-send");
   if(!btn)return;
-  const reviewed=$("mComp-reviewed")?.checked;
-  const can=canWrite()&&state.mail?.smtpConfigured&&reviewed;
+  const can=canWrite()&&mailOutboundReady();
   btn.disabled=!can;
-  btn.title=!state.mail?.smtpConfigured?"Configure SMTP in Settings first":!reviewed?"Review the template and check the box above":"";
+  if(!canWrite())btn.title="Read-only user";
+  else if(!mailOutboundReady())btn.title="Configure SMTP or connect Gmail in Settings";
+  else if(state.mail?.smtpConfigured)btn.title="Review recipients then send via SMTP";
+  else btn.title="Creates a Gmail draft for you to send";
+  btn.textContent=state.mail?.smtpConfigured?"Review & send":"Review & Gmail draft";
+}
+function updateReviewConfirmState(){
+  const ok=$("mReview-reviewed")?.checked;
+  const b=$("mReview-confirm");if(b)b.disabled=!ok;
+}
+function vendorEscalationForComplaint(cmp){
+  if(!cmp)return "";
+  const v=state.vendors?.find(x=>x.name&&cmp.isp&&x.name.toLowerCase()===String(cmp.isp).toLowerCase());
+  return v?.escalationEmail||"";
+}
+function mergeEscalationIntoCcField(c,a,cmp){
+  const raw=[c?.escalationEmail,a?.escalationEmail,vendorEscalationForComplaint(cmp||state.complaints.find(x=>x.id===state.complaintId))].filter(Boolean).join(",");
+  if(!raw)return;
+  const have=new Set(parseCcInput($("mComp-cc").value));
+  const add=parseCcInput(raw).filter(e=>!have.has(e));
+  if(add.length)mergeCcInput(add);
 }
 function syncMailtoLink(){
   const e=readEmailInputs();
@@ -1742,17 +1771,31 @@ async function loadComplaintMailDefaults(id){
   }
 }
 function openSendReview(){
-  if(!$("mComp-reviewed")?.checked){toast("Review the email and check the confirmation box first","err");return;}
+  if(!mailOutboundReady()){toast("Configure SMTP or connect Gmail in Settings","err");return;}
+  const cmpOpen=state.complaints.find(c=>c.id===state.complaintId);
+  mergeEscalationIntoCcField(
+    state.circuits.find(x=>x.id===cmpOpen?.circuitId),
+    state.vendorAssets.find(x=>x.id===cmpOpen?.vendorAssetId),
+    cmpOpen
+  );
   const e=readEmailInputs();
   if(!e.to.length){toast("Add at least one To address","err");return;}
   if(!e.subject.trim()){toast("Subject is required","err");return;}
   const fromDisplay=$("mComp-from")?.value||formatMailFrom({});
+  const chk=$("mReview-reviewed");if(chk)chk.checked=false;
   $("mReview-body").innerHTML=`
     <div class="rv"><b>From</b>${esc(fromDisplay)}</div>
     <div class="rv"><b>To</b>${esc(e.to.join(", "))}</div>
-    ${e.cc.length?`<div class="rv"><b>Cc</b>${esc(e.cc.join(", "))}</div>`:""}
+    ${e.cc.length?`<div class="rv"><b>Cc</b>${esc(e.cc.join(", "))}</div>`:`<div class="rv"><b>Cc</b><span class="muted">(none — add escalation in inventory or Settings default CC)</span></div>`}
     <div class="rv"><b>Subject</b>${esc(e.subject)}</div>
     <div class="rv"><b>Message</b><pre>${esc(e.body)}</pre></div>`;
+  const hint=$("mReview-sendHint");
+  if(hint)hint.textContent=mailSendVia()==="smtp"
+    ?"Sends immediately via your SMTP server (escalation addresses in Cc are included)."
+    :"Creates a draft in Gmail — open Drafts and press Send there.";
+  const conf=$("mReview-confirm");
+  if(conf)conf.textContent=mailSendVia()==="smtp"?"Send via mail server":"Create Gmail draft";
+  updateReviewConfirmState();
   openModal("mMailReview");
 }
 async function openComplaint(id){
@@ -1762,7 +1805,8 @@ async function openComplaint(id){
   state.complaintId=cmp.id;
   $("mComp-ref").textContent=cmp.ticket;
   $("mComp-at").textContent=`Raised ${fmtDT(cmp.raisedAt)}${cmp.resolvedAt?" · Resolved "+fmtDT(cmp.resolvedAt):""} · Gmail auto-sync every 5 min`;
-  $("mComp-logged").textContent=cmp.gmailSyncedAt?"Last Gmail sync "+fmtDT(cmp.gmailSyncedAt):"Gmail not synced yet";
+  $("mComp-logged").textContent=(cmp.gmailSyncedAt?"Mail trail synced "+fmtDT(cmp.gmailSyncedAt):"Mail trail: use ↻ Sync Gmail after ISP replies")
+    +(mailOutboundReady()?" · "+(state.mail?.smtpConfigured?"Send: SMTP":"Send: Gmail draft"):" · Set up SMTP or Gmail in Settings");
   const ref=cmp.accountId?(a?"Ref ":"A/c ")+cmp.accountId:"";
   $("mComp-line").textContent=`${cmp.site} · ${cmp.isp}${ref?" · "+ref:""} · ${cmp.issueType}${a?" · "+(VENDOR_CAT_LABEL[a.category]||""):""}`;
   renderDrawerSummary(cmp,c,a);
@@ -1776,8 +1820,10 @@ async function openComplaint(id){
   const resBtn=$("drawer-resolve");
   if(resBtn){resBtn.hidden=!canWrite()||cmp.status!=="open";}
   await loadComplaintMailDefaults(id);
+  if(cmp.mailCc)mergeCcInput(parseCcInput(cmp.mailCc));
+  mergeEscalationIntoCcField(c,a,cmp);
   const escBtn=$("mComp-esc");
-  const escEmail=c?.escalationEmail||a?.escalationEmail;
+  const escEmail=c?.escalationEmail||a?.escalationEmail||vendorEscalationForComplaint(cmp);
   if(escBtn){escBtn.hidden=!showMail||!escEmail;}
   renderCcPick();
   const e=readEmailInputs();
@@ -1836,13 +1882,13 @@ function renderCcPick(){
 function escalateComplaintMail(){
   const cmp=state.complaints.find(x=>x.id===state.complaintId);
   const c=cmp?state.circuits.find(x=>x.id===cmp.circuitId):null;
-  if(!c?.escalationEmail){toast("No escalation email on this circuit","err");return;}
-  const add=parseCcInput(c.escalationEmail);
-  const to=new Set($("mComp-to").value.split(/[,;\s]+/).map(s=>s.trim().toLowerCase()).filter(Boolean));
-  add.forEach(a=>to.add(a));
-  $("mComp-to").value=[...to].join(", ");
+  const a=cmp?state.vendorAssets.find(x=>x.id===cmp.vendorAssetId):null;
+  const escRaw=(c?.escalationEmail||a?.escalationEmail||vendorEscalationForComplaint(cmp)||"").trim();
+  if(!escRaw){toast("No escalation email on this link (set Escalation on the circuit/vendor)","err");return;}
+  const add=parseCcInput(escRaw);
+  mergeCcInput(add);
   onMailFieldsEdited();
-  toast("Escalation added to To","ok");
+  toast("Escalation added to Cc","ok");
 }
 function toggleCcPick(email){
   const selected=new Set(parseCcInput($("mComp-cc").value));
@@ -2131,24 +2177,32 @@ async function syncAll(){
   }catch(e){toast(e.message,"err");}
 }
 async function confirmSendComplaintMail(){
-  const btn=$("mReview-confirm");btn.disabled=true;btn.textContent="Sending…";
+  if(!$("mReview-reviewed")?.checked){toast("Confirm the checkbox in the review panel","err");return;}
+  const via=mailSendVia();
+  const btn=$("mReview-confirm");btn.disabled=true;
+  const prev=btn.textContent;btn.textContent=via==="smtp"?"Sending…":"Creating draft…";
   const e=readEmailInputs();
+  const payload={
+    complaintId:state.complaintId,
+    templateKey:state.mailTemplateKey,
+    replyMode:state.mailIsReply?true:undefined,
+    to:e.to.join(","),cc:e.cc.join(","),subject:e.subject,body:e.body
+  };
   try{
     await saveMailCc();
-    await api("/api/mail/send",{method:"POST",body:{
-      complaintId:state.complaintId,
-      templateKey:state.mailTemplateKey,
-      replyMode:state.mailIsReply?true:undefined,
-      to:e.to.join(","),cc:e.cc.join(","),subject:e.subject,body:e.body
-    }});
+    const path=via==="smtp"?"/api/mail/send":"/api/mail/gmail-draft";
+    const r=await api(path,{method:"POST",body:payload});
     closeModal("mMailReview");
     const box=document.createElement("div");box.className="gmresult";
-    box.textContent="✓ Complaint email sent via your mail server. Use Sync from Gmail after the ISP replies.";
+    box.textContent=via==="smtp"
+      ?"✓ Sent via SMTP. Cc includes escalation if set on the link or in Settings."
+      :"✓ Gmail draft created — open Gmail Drafts and press Send. Cc preserved.";
     const area=$("mComp-result");area.innerHTML="";area.appendChild(box);
-    toast("Email sent via SMTP","ok");await refresh();
+    if(via==="gmail_draft"&&r.openUrl)window.open(r.openUrl,"_blank");
+    toast(via==="smtp"?"Email sent":"Gmail draft ready","ok");await refresh();
   }catch(err){
     toast(err.message,"err");
-  }finally{btn.disabled=false;btn.textContent="Send via mail server";updateSendButtonState();}
+  }finally{btn.disabled=false;btn.textContent=prev;updateReviewConfirmState();updateSendButtonState();}
 }
 async function syncTrail(){
   const btn=$("mComp-sync");btn.disabled=true;btn.textContent="Syncing…";

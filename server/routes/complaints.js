@@ -1,4 +1,6 @@
 const crypto = require('crypto');
+const settings = require('../settings');
+const { initialMailCcForLink } = require('../mail-template');
 
 function ticketFor(dateKey, seq) {
   return `CMP-${dateKey}-${String(seq).padStart(2, '0')}`;
@@ -22,16 +24,18 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     const seq = (await store.ticketSeq(dateKey)) + 1;
     const mailTrackId = `LD-${crypto.randomBytes(4).toString('hex')}`;
     let complaint;
+    const defaultCc = await settings.getDefaultCcList(store);
     if (vendorAssetId) {
       const asset = await store.getVendorAsset(vendorAssetId);
       if (!asset) return res.status(400).json({ error: 'Third-party service not found' });
+      const vendor = await store.getVendor(asset.vendorId);
       complaint = {
         id: crypto.randomUUID(),
         circuitId: null,
         vendorAssetId: asset.id,
         ticket: ticketFor(dateKey, seq),
         mailTrackId,
-        mailCc: '',
+        mailCc: initialMailCcForLink({ vendorAsset: asset, vendor, defaultCc }),
         site: asset.site,
         isp: asset.vendorName || 'Vendor',
         accountId: asset.vendorRef || '',
@@ -50,13 +54,14 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     }
     const circuit = await store.getCircuit(circuitId);
     if (!circuit) return res.status(400).json({ error: 'Circuit not found' });
+    const ispVendor = circuit.isp ? await store.findVendorByName(circuit.isp) : null;
     complaint = {
       id: crypto.randomUUID(),
       circuitId: circuit.id,
       vendorAssetId: null,
       ticket: ticketFor(dateKey, seq),
       mailTrackId,
-      mailCc: '',
+      mailCc: initialMailCcForLink({ circuit, vendor: ispVendor, defaultCc }),
       site: circuit.site,
       isp: circuit.isp,
       accountId: circuit.accountId || '',

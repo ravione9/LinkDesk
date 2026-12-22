@@ -2,7 +2,10 @@ const { google } = require('googleapis');
 const settings = require('./settings');
 const { gmailSearchQuery, trackTerms } = require('./mail-util');
 
-const SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'];
+const SCOPES = [
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.compose'
+];
 
 async function oauthClient(store) {
   if (!(await settings.isGmailConfigured(store))) return null;
@@ -274,6 +277,56 @@ async function syncComplaint(store, complaint) {
   };
 }
 
+function formatFromHeader(sender) {
+  if (!sender?.email) return '';
+  const name = String(sender.name || '').trim().replace(/"/g, '');
+  const email = String(sender.email).trim();
+  return name ? `"${name}" <${email}>` : email;
+}
+
+function buildRawMessage({ from, to, cc, subject, body }) {
+  const lines = [];
+  if (from) lines.push(`From: ${from}`);
+  lines.push(`To: ${(to || []).filter(Boolean).join(', ')}`);
+  const ccList = (cc || []).filter(Boolean);
+  if (ccList.length) lines.push(`Cc: ${ccList.join(', ')}`);
+  lines.push(`Subject: ${subject}`);
+  lines.push('MIME-Version: 1.0');
+  lines.push('Content-Type: text/plain; charset=UTF-8');
+  lines.push('Content-Transfer-Encoding: 7bit');
+  lines.push('');
+  lines.push(String(body ?? ''));
+  return Buffer.from(lines.join('\r\n'), 'utf8').toString('base64url');
+}
+
+/** Create a Gmail draft (operator sends from Gmail UI). Requires gmail.compose scope. */
+async function createDraft(store, mail, { mailboxEmail } = {}) {
+  const clients = await listGmailApiClients(store);
+  if (!clients.length) throw new Error('Gmail is not connected — connect in Settings → Gmail');
+  const prefer = String(mailboxEmail || mail.from?.email || '').trim().toLowerCase();
+  let client = clients[0];
+  if (prefer) {
+    const hit = clients.find((c) => c.email === prefer);
+    if (hit) client = hit;
+  }
+  const raw = buildRawMessage({
+    from: formatFromHeader(mail.from),
+    to: mail.to,
+    cc: mail.cc,
+    subject: mail.subject,
+    body: mail.body
+  });
+  const res = await client.gmail.users.drafts.create({
+    userId: 'me',
+    requestBody: { message: { raw } }
+  });
+  return {
+    draftId: res.data.id,
+    messageId: res.data.message?.id || null,
+    mailbox: client.email
+  };
+}
+
 async function syncOpenComplaints(store) {
   if (!(await settings.isGmailConfigured(store))) return { synced: 0, skipped: 'not_configured' };
   if (!(await listMailboxes(store)).length) return { synced: 0, skipped: 'not_connected' };
@@ -298,5 +351,6 @@ module.exports = {
   saveMailbox,
   removeMailbox,
   syncComplaint,
-  syncOpenComplaints
+  syncOpenComplaints,
+  createDraft
 };
