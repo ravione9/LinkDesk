@@ -64,8 +64,18 @@ module.exports = function mountSetup(app, store, { requireUser, requireRole }) {
       if (body.oidc) await settings.saveOidcSettings(store, body.oidc);
       if (body.ops) await settings.saveOpsSettings(store, body.ops);
       if (body.tls) {
+        const previousTls = await settings.getTlsListenConfig(store);
+        const previousRaw = await store.getSetting('tlsConfig');
         await settings.saveTlsSettings(store, body.tls);
-        listenersReloaded = await reloadWebListeners(store);
+        try {
+          listenersReloaded = await reloadWebListeners(store, previousTls);
+        } catch (reloadErr) {
+          if (previousRaw != null) {
+            await store.setSetting('tlsConfig', previousRaw);
+            settings.invalidate();
+          }
+          throw new Error(reloadErr.message || 'Could not apply TLS listeners');
+        }
       }
     } catch (err) {
       return res.status(400).json({ error: err.message });

@@ -271,11 +271,12 @@ async function saveTlsSettings(store, patch) {
   }
   if (next.httpsEnabled) {
     if (!certPem || !keyPem) {
-      throw new Error('HTTPS requires certificate and private key (paste PEM text)');
+      throw new Error('HTTPS requires both certificate and private key. If you change the certificate, paste the matching key again (not only the cert).');
     }
     validateTlsPair(certPem, keyPem);
+  } else if (certPem && keyPem) {
+    validateTlsPair(certPem, keyPem);
   }
-  if (certPem && keyPem) validateTlsPair(certPem, keyPem);
   await store.setSetting('tlsConfig', JSON.stringify(next));
   invalidate();
 }

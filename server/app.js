@@ -22,7 +22,7 @@ function createApp({ store, sessionMw }) {
     } catch (e) { /* ignore */ }
     next();
   });
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '3mb' }));
   app.use(sessionMw || ((req, res, next) => next()));
   app.use(async (req, res, next) => {
     try {
