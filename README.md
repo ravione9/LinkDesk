@@ -79,9 +79,11 @@ One-shot update (same as manual deploy):
 
 ```bash
 sudo bash scripts/deploy-opt.sh
-# or
+# or (re-runs as the user who owns /opt/LinkDesk — fixes git “dubious ownership”)
 sudo LINKDESK_DIR=/opt/LinkDesk bash scripts/auto-update.sh
 ```
+
+Cron runs as the **repo owner** (e.g. `lenskart`), not root. That user must be in the `docker` group: `sudo usermod -aG docker lenskart`.
 
 Custom schedule: `LINKDESK_AUTO_UPDATE_CRON='*/15 * * * *' sudo bash scripts/install-auto-update-cron.sh`
 
