@@ -73,7 +73,11 @@ async function migrateSchema() {
     `ALTER TABLE circuits ADD COLUMN smPhone VARCHAR(80) DEFAULT ''`,
     `ALTER TABLE complaints ADD COLUMN vendorAssetId CHAR(36) NULL`,
     `ALTER TABLE complaints ADD CONSTRAINT fk_complaints_vendor_asset FOREIGN KEY (vendorAssetId) REFERENCES vendor_assets(id) ON DELETE SET NULL`,
-    `ALTER TABLE vendors ADD COLUMN escalationEmail VARCHAR(190) DEFAULT ''`
+    `ALTER TABLE vendors ADD COLUMN escalationEmail VARCHAR(190) DEFAULT ''`,
+    `ALTER TABLE circuits MODIFY supportEmail VARCHAR(4000) DEFAULT ''`,
+    `ALTER TABLE circuits MODIFY supportPhone VARCHAR(120) DEFAULT ''`,
+    `ALTER TABLE vendor_assets MODIFY supportEmail VARCHAR(4000) DEFAULT ''`,
+    `ALTER TABLE vendor_assets MODIFY supportPhone VARCHAR(120) DEFAULT ''`
   ];
   for (const sql of alters) {
     try {

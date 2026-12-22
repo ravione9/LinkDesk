@@ -1,7 +1,15 @@
 Uploading from this folder on your PC
 =====================================
 
-File: internet_data_22-12-26_linkdesk_import.csv
+MAIN FILE (Excel — contacts + speed):
+  data\internet_data_FULL_linkdesk_import.csv
+  Generate: double-click scripts\regenerate-full-inventory-csv.bat
+  (needs data\internet_data.xlsx in this folder)
+
+  This file is NOT on the server until you copy it or commit+push to git.
+
+PDF-only file (no support contacts):
+  internet_data_22-12-26_linkdesk_import.csv
   - OK for: store code (LKST…), ISP name, account ID, link type, SDWAN vendor rows
   - NOT included: support email, support phone, speed (PDF had no those columns)
 
@@ -11,12 +19,16 @@ For full ISP support contacts (like your Excel sheet):
 
   2. On your PC, in the project folder:
      pip install openpyxl
-     python scripts/xlsx-internet-inventory-to-csv.py data/internet_data.xlsx data/internet_FULL_linkdesk_import.csv
+     python scripts/xlsx-internet-inventory-to-csv.py data/internet_data.xlsx data/internet_data_FULL_linkdesk_import.csv
 
-  3. In LinkDesk → Link inventory → Import CSV
-     Pick: data/internet_FULL_linkdesk_import.csv
+  3. If you already imported the PDF CSV and see duplicate rows (ISP = long email list):
+     Admin → run cleanup once (browser console on LinkDesk, logged in as admin):
+       fetch('/api/circuits/cleanup-email-isp', { method: 'POST', credentials: 'include' }).then(r => r.json()).then(console.log)
+
+  4. In LinkDesk → Link inventory → Import CSV
+     Pick: data/internet_data_FULL_linkdesk_import.csv
      Click OK (upsert) to update support email / phone / speed on existing links.
 
-  OR: Excel → Save As → CSV UTF-8 into this data folder, then Import CSV.
+  OR: Excel → Save As → CSV UTF-8 into this data folder, then Import CSV (step 4).
       Headers must include: STORE CODE, INTERNET SUPPLIER NAME, INTERNET ACCOUNT ID,
       ISP Support Team Email ID, Speed, (phone column).

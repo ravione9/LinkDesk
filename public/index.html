@@ -396,8 +396,10 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <div class="circuit-csv-btns" id="circuitCsvTools">
           <button class="btn sm" type="button" onclick="openVendorList()">Vendors</button>
           <button class="btn sm" type="button" onclick="downloadCircuitCsvTemplate()">CSV template</button>
-          <a class="btn sm" href="/import-data/internet_data_22-12-26_linkdesk_import.csv" download title="~6k store rows from internet inventory">Inventory CSV</a>
+          <a class="btn sm" href="/import-data/internet_data_FULL_linkdesk_import.csv" download title="From Excel: ISP, account, speed, support contacts (~6k)">Full inventory CSV</a>
+          <a class="btn sm" href="/import-data/internet_data_22-12-26_linkdesk_import.csv" download title="From PDF only: no support contacts">PDF inventory CSV</a>
           <button class="btn sm" type="button" onclick="exportCircuitsCSV()">Export CSV</button>
+          <button class="btn sm" type="button" id="circuitCleanupBtn" onclick="cleanupEmailIspCircuits()" hidden title="Delete rows where ISP is a support-email list">Fix bad imports</button>
           <button class="btn sm" type="button" id="circuitImportBtn" onclick="$('circuitCsvIn').click()" hidden>Import CSV</button>
           <input type="file" id="circuitCsvIn" accept=".csv,text/csv" hidden>
         </div>
@@ -456,7 +458,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
             <option value="isp">Direct ISP (we own the circuit)</option>
             <option value="vendor">Third-party vendor (MSP links / FW / Wi‑Fi)</option>
           </select></div>
-        <div class="field"><label for="f-site">Site name *</label><input id="f-site" required placeholder="e.g. HO Bangalore"></div>
+        <div class="field"><label for="f-site">Store / site code *</label><input id="f-site" required placeholder="e.g. LKST1000 (use CSV value; import updates by ISP + account)"></div>
         <div class="field" id="f-isp-wrap"><label for="f-isp">ISP *</label><input id="f-isp" required placeholder="e.g. Airtel, ACT, Jio"></div>
         <div id="f-vendor-wrap" hidden style="display:contents">
           <div class="field"><label for="f-vendor">Vendor *</label><select id="f-vendor" onchange="applyVendorContacts()"></select></div>
@@ -979,6 +981,7 @@ function setTab(t){
   else if(onIll&&canWrite()){add.textContent="+ Add ILL";add.onclick=()=>openIllForm();add.style.display="inline-flex";}
   else add.style.display="none";
   const imp=$("circuitImportBtn");if(imp)imp.hidden=!onCircuits||!canWrite();
+  const cln=$("circuitCleanupBtn");if(cln)cln.hidden=!onCircuits||!canWrite();
   const illImp=$("illImportBtn");if(illImp)illImp.hidden=!onIll||!canWrite();
   const vListAdd=$("vendorListAdd");if(vListAdd)vListAdd.hidden=!canWrite();
 }
@@ -2256,6 +2259,14 @@ function parseCsvText(text){
     return row;
   });
 }
+function csvRowIspLooksLikeEmails(row){
+  const isp=String(row.isp||row.ISP||row.supplier||row["internet supplier name"]||"").trim();
+  if(isp.includes("@"))return true;
+  if(!isp.includes("@"))return false;
+  const parts=isp.split(/[,;]+/).map(s=>s.trim()).filter(Boolean);
+  const at=parts.filter(p=>p.includes("@")).length;
+  return at>=Math.max(1,Math.ceil(parts.length*0.5));
+}
 function csvRowHasSupportContacts(row){
   for(const [k,v] of Object.entries(row)){
     const n=String(k).trim().toLowerCase();
@@ -2264,12 +2275,35 @@ function csvRowHasSupportContacts(row){
   }
   return false;
 }
+async function cleanupEmailIspCircuits(){
+  if(!canWrite())return;
+  if(!confirm("Remove junk rows (ISP contains @) and duplicates (same site+ISP+type without account when another has account)?\n\nKeeps AIRTEL / ActFibernet rows with account IDs."))return;
+  try{
+    const r=await api("/api/circuits/cleanup-email-isp",{method:"POST"});
+    toast(`Removed ${r.deleted||0} row(s)`+(r.junk!=null?` (${r.junk} junk, ${r.dupes} dupes)`:""),"ok");
+    await refresh();
+  }catch(e){toast("Cleanup failed: "+e.message,"err");}
+}
 async function importCircuitsCsv(file){
   if(!file)return;
+  const fileName=file.name||"import.csv";
   const text=await file.text();
   const rows=parseCsvText(text);
   if(!rows.length){toast("CSV has no data rows","err");return;}
+  if(/22-12-26/i.test(fileName)&&!/FULL/i.test(fileName)){
+    const swap=confirm(
+      "File: "+fileName+"\n\nThis looks like the PDF inventory (no support email / speed).\n\n"+
+      "From your PC data folder pick:\n  internet_data_FULL_linkdesk_import.csv\n\n"+
+      "Open that file anyway (not recommended)?"
+    );
+    if(!swap){$("circuitCsvIn").value="";return;}
+  }
   const supportN=rows.filter(csvRowHasSupportContacts).length;
+  const junkIspN=rows.filter(csvRowIspLooksLikeEmails).length;
+  const importRows=junkIspN?rows.filter(r=>!csvRowIspLooksLikeEmails(r)):rows;
+  if(junkIspN>0){
+    toast("Skipping "+junkIspN.toLocaleString()+" row(s) with emails in ISP column (not sent to server)","ok");
+  }
   if(rows.length>20&&supportN===0){
     const cont=confirm(
       "This file has no ISP support email/phone filled in any row.\n\n"+
@@ -2279,21 +2313,43 @@ async function importCircuitsCsv(file){
     );
     if(!cont){$("circuitCsvIn").value="";return;}
   }
-  const upsert=confirm("Import "+rows.length.toLocaleString()+" row(s).\n\nOK = update existing (same site + ISP + account ID)\nCancel = always create new circuits");
-  const mode=upsert?"upsert":"create_only";
+  const upsert=confirm(
+    "File: "+fileName+"\nImporting: "+importRows.length.toLocaleString()+" row(s)"+(junkIspN?(" (skipped "+junkIspN+" junk)"):"")+
+    (supportN?("\n"+supportN.toLocaleString()+" rows have support contacts"):"")+
+    "\n\nOK = upsert then remove leftover junk rows in DB\nCancel = create duplicates"
+  );
+  if(!upsert){$("circuitCsvIn").value="";return;}
+  const mode="upsert";
   const BATCH=200;
-  let created=0,updated=0,vendorCreated=0,vendorUpdated=0,errs=0;
+  let created=0,updated=0,junkDeleted=0,vendorCreated=0,vendorUpdated=0,errs=0;
   try{
-    if(rows.length>BATCH)toast(`Importing ${rows.length.toLocaleString()} rows in batches…`,"ok");
-    for(let i=0;i<rows.length;i+=BATCH){
-      const chunk=rows.slice(i,i+BATCH);
-      const r=await api("/api/circuits/import",{method:"POST",body:{rows:chunk,mode}});
-      created+=r.created||0;updated+=r.updated||0;
+    if(importRows.length>BATCH)toast(`Importing ${importRows.length.toLocaleString()} rows in batches…`,"ok");
+    for(let i=0;i<importRows.length;i+=BATCH){
+      const chunk=importRows.slice(i,i+BATCH);
+      const batchIndex=Math.floor(i/BATCH);
+      const r=await api("/api/circuits/import",{method:"POST",body:{rows:chunk,mode,batchIndex,cleanupEmailIsp:batchIndex===0}});
+      created+=r.created||0;updated+=r.updated||0;junkDeleted+=r.junkDeleted||0;
       vendorCreated+=r.vendorCreated||0;vendorUpdated+=r.vendorUpdated||0;
       errs+=(r.errors||[]).length;
     }
     const vn=vendorCreated+vendorUpdated;
-    toast(`Import done: ${created} ISP created, ${updated} updated`+(vn?`, ${vendorCreated} vendor added / ${vendorUpdated} updated`:"")+(supportN?` · ${supportN} rows had support contacts`:" · no support contacts in file")+(errs?`, ${errs} row errors`:""),errs?"err":"ok");
+    toast(
+      fileName+": "+created+" created, "+updated+" updated"+
+      (junkDeleted?", "+junkDeleted+" bad rows removed":"")+
+      (vn?", "+vendorCreated+" vendor / "+vendorUpdated+" vendor upd":"")+
+      (errs?", "+errs+" errors":""),
+      errs?"err":"ok"
+    );
+    try{
+      const c=await api("/api/circuits/cleanup-email-isp",{method:"POST"});
+      const extra=(c.deleted||0);
+      if(extra){junkDeleted+=extra;toast("Removed "+extra+" duplicate/junk row(s) from database","ok");}
+    }catch(_e){
+      toast("Could not run Fix bad imports on server — deploy latest LinkDesk and click Fix bad imports","err");
+    }
+    if(supportN>500&&updated<100&&created<100){
+      toast("Few updates — deploy latest code on server, click Fix bad imports, re-import FULL CSV.","err");
+    }
     await refresh();
   }catch(e){toast("Import failed: "+e.message,"err");}
   $("circuitCsvIn").value="";

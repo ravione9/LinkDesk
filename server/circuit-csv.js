@@ -1,5 +1,8 @@
 /** Normalize CSV row keys (flexible headers) to circuit API fields. */
 
+const { sanitizeMappedFields, isEmailBlob, normalizeIspDisplay } = require('./circuit-import-sanitize');
+const { normSite, normAccountId } = require('./circuit-match');
+
 const HEADER_MAP = {
   site: 'site',
   location: 'site',
@@ -104,6 +107,10 @@ function mapRowFields(row) {
     if (key === 'bandwidthMbps' || key === 'monthlyCost' || key === 'linkCount') {
       const n = Number(s.replace(/[^\d.]/g, ''));
       out[key] = Number.isFinite(n) ? n : null;
+    } else if (key === 'site') {
+      out[key] = normSite(s);
+    } else if (key === 'accountId') {
+      out[key] = normAccountId(s);
     } else {
       out[key] = s;
     }
@@ -150,6 +157,20 @@ function sdwanVendorFromMapped(mapped) {
 /** CSV row → { kind: 'circuit'|'vendor', data } */
 function parseInventoryRow(row) {
   const mapped = mapRowFields(row);
+  const special = sanitizeMappedFields(mapped);
+  if (special === 'support_only') {
+    return {
+      kind: 'support_only',
+      data: {
+        site: mapped.site || '',
+        linkType: mapped.linkType || '',
+        isp: mapped.isp || '',
+        supportEmail: mapped.supportEmail || '',
+        supportPhone: mapped.supportPhone || '',
+        bandwidthMbps: mapped.bandwidthMbps != null ? mapped.bandwidthMbps : null
+      }
+    };
+  }
   if (!mapped.vendorName && /sdwan/i.test(String(mapped.linkType || ''))) {
     mapped.vendorName = sdwanVendorFromMapped(mapped);
     if (!mapped.serviceLabel) {
@@ -184,7 +205,30 @@ function parseInventoryRow(row) {
       }
     };
   }
-  const circuit = rowToCircuit(row);
+  const {
+    vendorName: _vn,
+    serviceCategory: _sc,
+    serviceLabel: _sl,
+    linkCount: _lc,
+    deviceBrand: _db,
+    deviceModel: _dm,
+    deviceSerial: _ds,
+    vendorRef: _vr,
+    ...circuit
+  } = mapped;
+  if (isEmailBlob(circuit.isp)) {
+    return {
+      kind: 'support_only',
+      data: {
+        site: circuit.site || '',
+        linkType: circuit.linkType || '',
+        isp: normalizeIspDisplay(circuit.isp) || 'Unknown',
+        supportEmail: circuit.supportEmail || circuit.isp,
+        supportPhone: circuit.supportPhone || '',
+        bandwidthMbps: circuit.bandwidthMbps != null ? circuit.bandwidthMbps : null
+      }
+    };
+  }
   return { kind: 'circuit', data: circuit };
 }
 

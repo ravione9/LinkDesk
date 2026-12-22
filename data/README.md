@@ -1,6 +1,27 @@
 # Inventory import data
 
-## `internet_data_22-12-26_linkdesk_import.csv`
+## `internet_data_FULL_linkdesk_import.csv` ← use this for import
+
+**Full inventory from Excel** (~6,016 rows): store code, ISP, account, **speed**, **support email & phone**.  
+This file is **not** created by `git pull` unless it has been committed; generate it on your PC:
+
+```bat
+scripts\regenerate-full-inventory-csv.bat
+```
+
+or:
+
+```bat
+pip install openpyxl
+python scripts/xlsx-internet-inventory-to-csv.py data/internet_data.xlsx data/internet_data_FULL_linkdesk_import.csv
+```
+
+**Server:** copy to `/opt/LinkDesk/data/` or import from your PC with **Link inventory → Import CSV** (file picker — no server copy required).  
+Browser download (after the file is on the server): `/import-data/internet_data_FULL_linkdesk_import.csv`
+
+---
+
+## `internet_data_22-12-26_linkdesk_import.csv` (PDF only)
 
 Converted from `internet_data_22-12-26 (1).pdf` (~6k circuit/vendor rows).
 
