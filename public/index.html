@@ -237,6 +237,10 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .msg .dir.in{background:var(--crit-soft); color:var(--crit)}
 .msg .snippet{font-size:12px; color:var(--muted); margin-top:4px; overflow-wrap:anywhere}
 .msg details{margin-top:6px}
+.msg.locked{background:var(--surface)}
+.msg .lock{font-size:10px; font-weight:700; letter-spacing:.04em; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:1px 7px}
+.msg pre.mailbody{white-space:pre-wrap; font-family:"IBM Plex Mono",monospace; font-size:12px; line-height:1.5; margin:8px 0 0; max-height:220px; overflow:auto}
+.composer-banner{font-size:12.5px; margin:0 0 10px; padding:8px 10px; border-radius:8px; background:var(--panel); border:1px solid var(--line); color:var(--muted)}
 .msg summary{font-size:11.5px; color:var(--accent); cursor:pointer}
 .msg pre{white-space:pre-wrap; word-break:break-word; font-family:"IBM Plex Mono",monospace; font-size:11.5px; margin:8px 0 0; max-height:240px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px}
 .gmresult{margin-top:10px; border:1px solid var(--ok); background:var(--ok-soft); color:var(--ok); border-radius:10px; padding:10px 12px; font-size:12.5px}
@@ -271,7 +275,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .review-sheet pre{white-space:pre-wrap; font-family:"IBM Plex Mono",monospace; font-size:11.5px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:240px; overflow:auto}
 .drawer-backdrop{position:fixed; inset:0; z-index:55; background:rgba(10,22,24,.5); opacity:0; transition:opacity .22s ease; pointer-events:none}
 .drawer-backdrop.show{opacity:1; pointer-events:auto}
-.drawer{position:fixed; top:0; right:0; z-index:56; width:min(540px,100vw); height:100vh; max-height:100dvh; background:var(--surface); border-left:1px solid var(--line); box-shadow:-8px 0 32px rgba(16,36,52,.12); display:flex; flex-direction:column; transform:translateX(100%); transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+.drawer{position:fixed; top:0; right:0; z-index:56; width:min(720px,100vw); height:100vh; max-height:100dvh; background:var(--surface); border-left:1px solid var(--line); box-shadow:-8px 0 32px rgba(16,36,52,.12); display:flex; flex-direction:column; transform:translateX(100%); transition:transform .26s cubic-bezier(.2,.8,.2,1)}
 .drawer.show{transform:translateX(0)}
 .drawer-head{flex:none; padding:14px 16px 12px; border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--panel) 70%,var(--surface))}
 .drawer-head-top{display:flex; align-items:flex-start; gap:10px}
@@ -611,46 +615,26 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
   </header>
   <div class="drawer-scroll">
     <div class="detail-card" id="drawer-summary"></div>
-    <div class="detail-card" id="drawer-circuit">
-      <h4 id="drawer-source-title">Link &amp; site</h4>
-      <p class="card-sub" id="drawer-source-sub">Circuit registered in LinkDesk</p>
-      <div id="drawer-circuit-body" class="detail-grid"></div>
-    </div>
-    <div class="detail-card" id="drawer-portal-log" hidden>
-      <h4>Portal mail log</h4>
-      <p class="card-sub">SMTP sends and auto-sync events</p>
-      <pre id="mComp-activity-pre" style="white-space:pre-wrap;font-family:'IBM Plex Mono',monospace;font-size:11.5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:140px;overflow:auto"></pre>
-    </div>
-    <div class="detail-card">
+    <div class="detail-card" id="drawer-activity">
       <div class="trail-h" style="margin-bottom:8px">
-        <h4 style="margin:0">Mail history</h4>
+        <h4 style="margin:0">Activity</h4>
         <span style="flex:1"></span>
         <button class="btn sm" type="button" id="mComp-sync" onclick="syncTrail()">↻ Sync Gmail</button>
       </div>
-      <p class="hint" id="mComp-trailHint" style="margin:0 0 10px"></p>
+      <p class="hint" id="mComp-trailHint" style="margin:0 0 10px">Sent mail stays here and cannot be edited. ISP replies appear after sync.</p>
       <div id="mComp-trail"></div>
     </div>
-    <details class="detail-card drawer-compose" id="drawer-compose-wrap">
-      <summary>Send email to ISP</summary>
-      <div id="mComp-mailBlock" style="margin-top:10px">
-        <div class="tmpl-panel" id="mComp-tmplPanel">
-          <div class="trail-h" style="margin-bottom:0"><h3 style="font-size:12px;margin:0">Template review</h3></div>
-          <p class="hint" id="mComp-followupBanner" hidden style="margin:0 0 8px;padding:8px 10px;background:color-mix(in srgb,var(--warn) 12%,var(--surface));border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line))"></p>
-          <div id="mComp-initialTools">
+    <div class="detail-card" id="drawer-compose-wrap">
+      <h4 id="mComp-composeTitle" style="margin:0 0 8px">Email the ISP</h4>
+      <p class="composer-banner" id="mComp-followupBanner" hidden></p>
+      <div id="mComp-mailBlock">
+        <div id="mComp-tmplPanel">
           <div class="tmpl-chips" id="mComp-tmplChips" role="group" aria-label="Email templates"></div>
-          <div class="tmpl-preview" id="mComp-tmplPreview" aria-live="polite"></div>
-          <p class="hint" id="mComp-replyHint" hidden style="margin:6px 0 0">Follow-up mode — subject starts with Re: and keeps the ticket ref so the ISP sees the same thread.</p>
-          <label class="tmpl-review-check" id="mComp-reviewedWrap"><input type="checkbox" id="mComp-reviewed" onchange="onMailReviewedChange()"> I have reviewed this email and recipients look correct</label>
-          </div>
-          <div id="mComp-followBox" hidden>
-            <label for="mComp-followNote" style="font-size:12px;font-weight:600">Additional comment to ISP</label>
-            <textarea id="mComp-followNote" rows="4" placeholder="Short update only (same email thread). The original incident mail is not changed." style="width:100%;margin-top:6px"></textarea>
-            <p class="hint" style="margin:6px 0 0">Like a service desk additional comment: recipients and subject stay locked; only this note is sent as Re:.</p>
-          </div>
+          <p class="hint" id="mComp-replyHint" hidden style="margin:0 0 8px">Reply on the same thread. Subject stays Re: so the ISP keeps one conversation. Edit this draft before you send — messages already in Activity stay locked.</p>
         </div>
-        <div class="mail" id="mComp-compose" style="margin-top:10px">
+        <div class="mail" id="mComp-compose">
           <div class="mail-h">
-            <div class="row"><span class="k">From</span><input id="mComp-from" readonly aria-label="From" tabindex="-1" title="Sent as the signed-in operator (SMTP must allow this address)"></div>
+            <div class="row"><span class="k">From</span><input id="mComp-from" readonly aria-label="From" tabindex="-1"></div>
             <div class="row"><span class="k">To</span><input id="mComp-to" aria-label="To" oninput="onMailFieldsEdited()"></div>
             <div class="row"><span class="k">Cc</span><input id="mComp-cc" aria-label="Cc" placeholder="Comma-separated" oninput="onMailFieldsEdited()"></div>
             <div class="row cc-pick-row"><span class="k">Quick CC</span><div id="mComp-ccPick" class="ccpick"></div></div>
@@ -660,11 +644,20 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         </div>
       </div>
       <div id="mComp-result" style="margin-top:10px"></div>
-      <div class="noterow" style="margin-top:10px">
-        <input id="mComp-note" placeholder="Internal note — traceroute, router status…">
-        <button class="btn sm" type="button" id="mComp-noteSave" onclick="saveNote()">Save</button>
+      <div class="noterow">
+        <input id="mComp-note" placeholder="Work note — internal only, not emailed">
+        <button class="btn sm" type="button" id="mComp-noteSave" onclick="saveNote()">Save note</button>
       </div>
+    </div>
+    <details class="detail-card" id="drawer-circuit">
+      <summary style="cursor:pointer;font-weight:600;font-size:13px" id="drawer-source-title">Link &amp; site</summary>
+      <p class="card-sub" id="drawer-source-sub" style="margin-top:8px">Circuit registered in LinkDesk</p>
+      <div id="drawer-circuit-body" class="detail-grid"></div>
     </details>
+    <div class="detail-card" id="drawer-portal-log" hidden>
+      <h4>Send log</h4>
+      <pre id="mComp-activity-pre" style="white-space:pre-wrap;font-family:'IBM Plex Mono',monospace;font-size:11.5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:120px;overflow:auto"></pre>
+    </div>
   </div>
   <footer class="drawer-foot">
     <span id="mComp-logged" class="hint" style="flex:1;min-width:120px"></span>
@@ -1785,8 +1778,8 @@ function updateSendButtonState(){
   const cmp=state.complaints.find(x=>x.id===state.complaintId);
   const follow=mailComposePhase(cmp)==="followup";
   if(follow&&can){
-    btn.title="Send a short comment on the same email thread";
-    btn.textContent=state.mail?.smtpConfigured?"Send comment":"Comment draft";
+    btn.title="Review the reply, then send it on the same thread";
+    btn.textContent=state.mail?.smtpConfigured?"Review reply":"Review reply draft";
   }else{
     if(state.mail?.smtpConfigured)btn.title="Review recipients then send via SMTP";
     else btn.title="Creates a Gmail draft for you to send";
@@ -1821,41 +1814,25 @@ function mailComposePhase(cmp){
   return "followup";
 }
 function applyMailComposeLock(cmp,phase){
-  const p=phase||mailComposePhase(cmp);
-  const follow=p==="followup";
+  const follow=(phase||mailComposePhase(cmp))==="followup";
   const banner=$("mComp-followupBanner");
-  const tools=$("mComp-initialTools");
-  const box=$("mComp-followBox");
+  const chips=$("mComp-tmplChips");
+  const hint=$("mComp-replyHint");
+  const title=$("mComp-composeTitle");
+  const subj=$("mComp-subj");
   const body=$("mComp-body");
-  const wrap=$("drawer-compose-wrap");
-  const sum=wrap?.querySelector("summary");
-  ["mComp-to","mComp-cc","mComp-subj"].forEach(id=>{const el=$(id);if(el)el.readOnly=follow;});
-  if(tools)tools.hidden=follow;
-  if(box)box.hidden=!follow;
-  if(body)body.readOnly=follow;
-  if(body?.parentElement)body.parentElement.hidden=follow;
-  const copyBtn=document.querySelector("#complaintDrawer .drawer-foot button[onclick='copyEmail()']");
-  const mailApp=$("mComp-mailto");
-  if(copyBtn)copyBtn.hidden=follow;
-  if(mailApp)mailApp.hidden=follow;
-  if(sum){
-    if(!sum.dataset.initialLabel)sum.dataset.initialLabel=sum.textContent;
-    sum.textContent=follow?"Additional comment to ISP":sum.dataset.initialLabel;
-  }
-  if(wrap)wrap.open=!follow;
+  if(chips)chips.hidden=follow;
+  if(hint)hint.hidden=!follow;
+  if(title)title.textContent=follow?"Reply on this thread":"Email the ISP";
+  if(subj)subj.readOnly=follow;
+  if(body){body.readOnly=false;if(body.parentElement)body.parentElement.hidden=false;}
   if(banner){
     banner.hidden=!follow;
-    if(follow)banner.textContent=cmp?.mailStatus==="isp_replied"
-      ?"ISP replied — read Mail history (activity). Resolve when the link is up, or add a short comment below. The first incident email cannot be edited."
-      :"First email already sent and locked. Add a short comment to continue the same thread (Re:). Do not rewrite the original incident.";
+    banner.textContent=cmp?.mailStatus==="isp_replied"
+      ?"ISP replied in Activity. That mail is locked. Write the next reply below, then review and send."
+      :"The first email is in Activity and is locked. This box is only the next reply.";
   }
   updateSendButtonState();
-}
-function buildFollowUpBody(cmp,note){
-  const sig=state.user?.name||state.user?.email||"Network Ops";
-  const text=(note||"").trim()||"Please share the current status and expected resolution time.";
-  const track=cmp?.mailTrackId?` (${cmp.mailTrackId})`:"";
-  return `Hi team,\n\nFollowing up on ticket ${cmp?.ticket||""}${track} for ${cmp?.site||""} — ${cmp?.isp||""}.\n\n${text}\n\nThanks,\n${sig}`;
 }
 async function selectMailTemplate(key){
   if(!state.complaintId)return;
@@ -1902,12 +1879,6 @@ function openSendReview(){
     cmpOpen
   );
   const e=readEmailInputs();
-  if(mailComposePhase(cmpOpen)==="followup"){
-    const note=$("mComp-followNote")?.value||"";
-    if(!note.trim()){toast("Write a short comment for the ISP","err");return;}
-    e.body=buildFollowUpBody(cmpOpen,note);
-    if($("mComp-body"))$("mComp-body").value=e.body;
-  }
   if(!e.to.length){toast("Add at least one To address","err");return;}
   if(!e.subject.trim()){toast("Subject is required","err");return;}
   const fromDisplay=$("mComp-from")?.value||formatMailFrom({});
@@ -1920,14 +1891,12 @@ function openSendReview(){
     <div class="rv"><b>Message</b><pre>${esc(e.body)}</pre></div>`;
   const hint=$("mReview-sendHint");
   if(hint)hint.textContent=mailComposePhase(cmpOpen)==="followup"
-    ?"Sends only this additional comment on the same thread. The first incident email stays unchanged."
+    ?"Sends this reply only. Mail already in Activity is not changed."
     :(mailSendVia()==="smtp"
-      ?"Sends immediately via your SMTP server (escalation addresses in Cc are included)."
-      :"Creates a draft in Gmail — open Drafts and press Send there.");
+      ?"Sends the first incident email. After this, that message is locked."
+      :"Creates a Gmail draft. After you send it, that message is locked.");
   const conf=$("mReview-confirm");
-  if(conf)conf.textContent=mailComposePhase(cmpOpen)==="followup"
-    ?(mailSendVia()==="smtp"?"Send comment":"Create follow-up draft")
-    :(mailSendVia()==="smtp"?"Send via mail server":"Create Gmail draft");
+  if(conf)conf.textContent=mailSendVia()==="smtp"?"Send":"Create Gmail draft";
   updateReviewConfirmState();
   openModal("mMailReview");
 }
@@ -1987,14 +1956,25 @@ async function loadTrail(id){
   }catch(e){$("mComp-trail").innerHTML=`<p class="hint">Could not load the mail trail.</p>`;}
 }
 function renderTrail(messages){
-  if(!messages.length){$("mComp-trail").innerHTML=`<p class="hint">No replies synced yet. ${canWrite()?"Hit “Sync from Gmail” to pull the conversation.":""}</p>`;return;}
-  $("mComp-trail").innerHTML=messages.map(m=>`<div class="msg">
-    <div class="mhead"><span class="dir ${m.direction==="outbound"?"out":"in"}">${m.direction==="outbound"?"SENT":"RECEIVED"}</span>
+  const cmp=state.complaints.find(x=>x.id===state.complaintId);
+  const sent=mailComposePhase(cmp)==="followup";
+  const cards=(messages||[]).map(m=>`<article class="msg locked">
+    <div class="mhead"><span class="dir ${m.direction==="outbound"?"out":"in"}">${m.direction==="outbound"?"SENT":"ISP"}</span>
       <span class="who">${esc(m.fromAddr||"unknown")}</span>
+      <span class="lock">Locked</span>
       <span class="when">${m.sentAt?esc(fmtDT(m.sentAt)):""}</span></div>
-    <div class="snippet">${esc(m.snippet||"")}</div>
-    <details><summary>Show full message</summary><pre>${esc(m.body||m.snippet||"")}</pre></details>
-  </div>`).join("");
+    <pre class="mailbody">${esc(m.body||m.snippet||"")}</pre>
+  </article>`).join("");
+  let locked="";
+  if(sent&&!(messages||[]).some(m=>m.direction==="outbound")){
+    const lines=String(cmp?.mailActivity||"").split("\n").map(s=>s.trim()).filter(Boolean);
+    locked=`<article class="msg locked"><div class="mhead"><span class="dir out">SENT</span><span class="who">First email to the ISP</span><span class="lock">Locked</span></div><p class="snippet">${esc(lines.slice(-2).join(" · ")||"Already sent from LinkDesk.")}</p><p class="hint" style="margin:6px 0 0">Sync Gmail to pull the full text and any ISP reply. This message cannot be edited.</p></article>`;
+  }
+  if(!cards&&!locked){
+    $("mComp-trail").innerHTML=`<p class="hint">Nothing sent yet. Write the first email below. After it is sent, it moves here and stays locked.</p>`;
+    return;
+  }
+  $("mComp-trail").innerHTML=locked+cards;
 }
 function parseCcInput(raw){
   return String(raw||"").split(/[,;\n]+/).map(s=>s.trim().toLowerCase()).filter(s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
@@ -2317,8 +2297,6 @@ async function confirmSendComplaintMail(){
   const btn=$("mReview-confirm");btn.disabled=true;
   const prev=btn.textContent;btn.textContent=via==="smtp"?"Sending…":"Creating draft…";
   const e=readEmailInputs();
-  const cmpSend=state.complaints.find(x=>x.id===state.complaintId);
-  if(mailComposePhase(cmpSend)==="followup")e.body=buildFollowUpBody(cmpSend,$("mComp-followNote")?.value||"");
   const payload={
     complaintId:state.complaintId,
     templateKey:state.mailTemplateKey,
@@ -2337,7 +2315,6 @@ async function confirmSendComplaintMail(){
     const area=$("mComp-result");area.innerHTML="";area.appendChild(box);
     if(via==="gmail_draft"&&r.openUrl)window.open(r.openUrl,"_blank");
     toast(via==="smtp"?"Email sent":"Gmail draft ready","ok");
-    const noteEl=$("mComp-followNote");if(noteEl)noteEl.value="";
     await refresh();
     const cmp2=state.complaints.find(x=>x.id===state.complaintId);
     await loadComplaintMailDefaults(state.complaintId);
