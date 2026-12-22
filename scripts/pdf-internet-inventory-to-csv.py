@@ -76,6 +76,36 @@ def split_subcategory(line: str) -> tuple[str, str] | None:
     return None
 
 
+def sdwan_vendor_name(subcategory: str, isp: str) -> str:
+    sc = subcategory.strip()
+    if sc.upper().startswith("SDWAN-"):
+        brand = sc.split("-", 1)[1].strip()
+        if brand.lower() == "athena":
+            return "Athena"
+        if brand.lower() == "airtel":
+            return "Airtel SDWAN"
+        return f"{brand} SDWAN"
+    if isp.upper().startswith("ATHENA"):
+        return "Athena"
+    cleaned = isp.replace("AIRTEL-SDWAN", "Airtel SDWAN").replace("AIRTEL SDWAN", "Airtel SDWAN").strip()
+    return cleaned or "SDWAN Vendor"
+
+
+def sdwan_service_label(subcategory: str, isp: str, account_id: str) -> str:
+    aid = (account_id or "").strip()
+    if aid and aid.upper() != "NA":
+        return aid
+    m = re.match(r"ATHENA\s+(.+)$", isp, re.I)
+    if m and m.group(1).strip():
+        return m.group(1).strip()
+    m2 = re.match(r"AIRTEL[- ]SDWAN\s*(.*)$", isp, re.I)
+    if m2 and m2.group(1).strip():
+        return m2.group(1).strip()
+    if subcategory.upper().startswith("SDWAN-"):
+        return subcategory.split("-", 1)[1].strip()
+    return "SDWAN"
+
+
 def parse_isp_account(tail: str) -> tuple[str, str]:
     tail = tail.strip()
     if tail.upper().endswith(" NA"):
@@ -115,29 +145,27 @@ def parse_line(line: str) -> dict | None:
     link_type = subcategory.strip()
     link_type_norm = "Broadband" if link_type.lower() == "broadband" else link_type
 
-    if "sdwan" in link_type_norm.lower() or isp.upper() == "ATHENA":
-        label = account_id if account_id and account_id.upper() != "NA" else "SDWAN"
+    if "sdwan" in link_type_norm.lower():
+        vendor = sdwan_vendor_name(link_type_norm, isp)
+        label = sdwan_service_label(link_type_norm, isp, account_id)
+        vref = account_id if account_id and account_id.upper() != "NA" else ""
         return {
             "site": site,
             "isp": "",
             "account_id": "",
             "link_type": "",
-            "vendor_name": "Athena",
+            "plan": "SDWAN",
+            "vendor_name": vendor,
             "service_category": "managed_link",
             "service_label": label,
-            "vendor_ref": account_id if account_id.upper() != "NA" else "",
-            "notes": f"Subcategory: {link_type_norm}",
+            "vendor_ref": vref,
+            "notes": "",
         }
 
     if link_type_norm == "SIM":
         plan = "Mobile SIM"
-    elif link_type_norm.startswith("SDWAN-"):
-        plan = link_type_norm
     else:
         plan = ""
-
-    if link_type_norm == "SDWAN-Airtel":
-        isp = isp.replace("AIRTEL-SDWAN", "Airtel SDWAN").strip() or "Airtel SDWAN"
 
     return {
         "site": site,

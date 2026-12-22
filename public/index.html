@@ -2202,9 +2202,10 @@ function exportComplaintsCSV(){
 function downloadCircuitCsvTemplate(){
   const isp=["LKST1000","","","","","AIRTEL","7949232469","Broadband","","","","","","","","","","","","","","","",""];
   const sim=["LKST1000","","","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","",""];
+  const sdwan=["LKST1013","","","","","","","","SDWAN","","","","","","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK"];
   const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","Managed FW","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421"];
-  downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim,vendor],"linkdesk-inventory-template.csv");
-  toast("Template downloaded — store code in site; link_type = Subcategory (Broadband, SIM, SDWAN…); vendor rows use vendor_name","ok");
+  downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim,sdwan,vendor],"linkdesk-inventory-template.csv");
+  toast("Template: ISP rows (Broadband/SIM); SDWAN uses vendor_name (Athena, Airtel SDWAN…) not isp","ok");
 }
 function exportCircuitsCSV(){
   const rows=[CIRCUIT_CSV_HEADERS];

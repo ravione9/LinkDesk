@@ -355,6 +355,15 @@ test('circuits: site fields and CSV import upsert', async () => {
   const lk = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.find((c) => c.site === 'LKST99');
   assert.equal(lk.isp, 'AIRTEL');
   assert.equal(lk.linkType, 'Broadband');
+  const sdwan = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      rows: [{ site: 'LKST1013', isp: 'ATHENA', account_id: 'DUAL LINK', link_type: 'SDWAN-Athena' }]
+    }
+  });
+  assert.equal(sdwan.res.statusCode, 200);
+  assert.equal(sdwan.res.body.vendorCreated + sdwan.res.body.vendorUpdated, 1);
 });
 
 test('complaints: raising Link down creates ticket and marks circuit down', async () => {

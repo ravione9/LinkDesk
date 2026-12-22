@@ -13,6 +13,8 @@ Converted from `internet_data_22-12-26 (1).pdf` (~6k circuit/vendor rows).
 | INTERNET SUPPLIER | `isp` |
 | ACCOUNT NO/ID | `account_id` |
 
+**SDWAN** rows (e.g. `SDWAN-Athena`, `SDWAN-Airtel`) import as **vendor-managed** services: fill `vendor_name` + `service_label` + `vendor_ref`, leave `isp` empty — not as ISP circuits.
+
 `internet_data_22-12-26_4column.csv` uses the PDF-style headers (`subcategory`, `store_code`, …) — same import.
 
 ## Regenerate from PDF

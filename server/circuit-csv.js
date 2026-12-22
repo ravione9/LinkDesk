@@ -111,13 +111,36 @@ function normalizeCategory(raw) {
   if (VENDOR_CATEGORIES.has(t)) return t;
   if (t.includes('wifi') || t.includes('wi-fi')) return 'wifi';
   if (t.includes('firewall') || t.includes('forti') || t.includes('meraki')) return 'firewall';
+  if (t.includes('sdwan') || t.includes('sd-wan')) return 'managed_link';
   if (t.includes('link') || t.includes('wan')) return 'managed_link';
   return 'managed_link';
+}
+
+function sdwanVendorFromMapped(mapped) {
+  const lt = String(mapped.linkType || mapped.serviceCategory || '');
+  const m = lt.match(/sdwan[-\s]+(\w+)/i);
+  if (m) {
+    const brand = m[1];
+    if (/athena/i.test(brand)) return 'Athena';
+    if (/airtel/i.test(brand)) return 'Airtel SDWAN';
+    return `${brand} SDWAN`;
+  }
+  const isp = String(mapped.isp || '').trim();
+  if (/^athena/i.test(isp)) return 'Athena';
+  if (/airtel/i.test(isp)) return 'Airtel SDWAN';
+  return isp || 'SDWAN Vendor';
 }
 
 /** CSV row → { kind: 'circuit'|'vendor', data } */
 function parseInventoryRow(row) {
   const mapped = mapRowFields(row);
+  if (!mapped.vendorName && /sdwan/i.test(String(mapped.linkType || ''))) {
+    mapped.vendorName = sdwanVendorFromMapped(mapped);
+    if (!mapped.serviceLabel) {
+      mapped.serviceLabel = mapped.accountId || mapped.plan || mapped.linkType || 'SDWAN';
+    }
+    if (!mapped.vendorRef && mapped.accountId) mapped.vendorRef = mapped.accountId;
+  }
   const vendorName = mapped.vendorName;
   if (vendorName) {
     return {
