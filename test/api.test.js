@@ -355,6 +355,20 @@ test('circuits: site fields and CSV import upsert', async () => {
   const lk = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.find((c) => c.site === 'LKST99');
   assert.equal(lk.isp, 'AIRTEL');
   assert.equal(lk.linkType, 'Broadband');
+  const multi = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      rows: [
+        { site: 'LKST03', isp: 'AIRTEL', account_id: '1143013442', link_type: 'Broadband', bandwidth_mbps: '300' },
+        { site: 'LKST03', isp: 'ActFibernet', account_id: '110784990025', link_type: 'Broadband', bandwidth_mbps: '300' }
+      ]
+    }
+  });
+  assert.equal(multi.res.statusCode, 200);
+  assert.equal(multi.res.body.created, 2);
+  const lk03 = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.filter((c) => c.site === 'LKST03');
+  assert.equal(lk03.length, 2);
   const sdwan = await call(app, 'POST', '/api/circuits/import', {
     session,
     body: {

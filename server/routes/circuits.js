@@ -8,7 +8,7 @@ const MAX = {
   address: 4000, notes: 8000
 };
 
-const { normSite, normAccountId, matchKey } = require('../circuit-match');
+const { normSite, normAccountId, matchKey, legacyMatchKey } = require('../circuit-match');
 
 function pick(body) {
   const out = {};
@@ -29,39 +29,20 @@ function pick(body) {
   return out;
 }
 
-function findCircuitForUpsert(data, byKey, { isEmailBlob }) {
+function findCircuitForUpsert(data, byKey, { isJunkIspCircuit }) {
   const key = matchKey(data);
   const direct = byKey.get(key);
-  if (direct && !isEmailBlob(direct.isp)) return direct;
-
-  const siteL = normSite(data.site).toLowerCase();
-  const ispL = String(data.isp || '').trim().toLowerCase();
-  const acctL = normAccountId(data.accountId).toLowerCase();
-
-  if (acctL && ispL) {
-    const byIspAcct = [...byKey.values()].filter((c) => {
-      if (isEmailBlob(c.isp)) return false;
-      if (String(c.isp || '').trim().toLowerCase() !== ispL) return false;
-      return normAccountId(c.accountId).toLowerCase() === acctL;
-    });
-    if (byIspAcct.length === 1) return byIspAcct[0];
-    if (byIspAcct.length > 1) {
-      const siteHit = byIspAcct.find((c) => normSite(c.site).toLowerCase() === siteL);
-      if (siteHit) return siteHit;
-    }
+  if (direct && !isJunkIspCircuit(direct.isp)) return direct;
+  const leg = legacyMatchKey(data);
+  const legacyHits = [...byKey.values()].filter((c) => (
+    !isJunkIspCircuit(c.isp) && legacyMatchKey(c) === leg
+  ));
+  if (legacyHits.length === 1) return legacyHits[0];
+  if (legacyHits.length > 1) {
+    const lt = String(data.linkType || '').trim().toLowerCase();
+    const typed = legacyHits.filter((c) => String(c.linkType || '').trim().toLowerCase() === lt);
+    if (typed.length === 1) return typed[0];
   }
-
-  const candidates = [...byKey.values()].filter((c) => {
-    if (isEmailBlob(c.isp)) return false;
-    if (normSite(c.site).toLowerCase() !== siteL) return false;
-    return String(c.isp || '').trim().toLowerCase() === ispL;
-  });
-  if (!candidates.length) return null;
-  if (acctL) {
-    const exact = candidates.filter((c) => normAccountId(c.accountId).toLowerCase() === acctL);
-    if (exact.length === 1) return exact[0];
-  }
-  if (candidates.length === 1) return candidates[0];
   return null;
 }
 
@@ -201,7 +182,6 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
     const errors = [];
     const mode = req.body?.mode === 'create_only' ? 'create_only' : 'upsert';
     const { isJunkIspCircuit } = require('../circuit-import-sanitize');
-    const isEmailBlob = isJunkIspCircuit;
     if (mode === 'upsert' && req.body?.cleanupEmailIsp === true) {
       junkDeleted += await deleteEmailBlobCircuits(store, byKey);
       junkDeleted += await dedupeEmptyAccountCircuits(store, byKey);
@@ -216,34 +196,22 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
             errors.push({ row: i + 1, error: 'support-only row missing site/isp after sanitize' });
             continue;
           }
-          const siteL = normSite(d.site).toLowerCase();
-          const ispL = String(d.isp).trim().toLowerCase();
-          const typeL = String(d.linkType || '').trim().toLowerCase();
           let hit = findCircuitForUpsert(
-            { site: d.site, isp: d.isp, accountId: d.accountId || '' },
+            { site: d.site, isp: d.isp, accountId: d.accountId || '', linkType: d.linkType || '' },
             byKey,
-            { isEmailBlob }
+            { isJunkIspCircuit }
           );
-          if (!hit) {
-            hit = [...byKey.values()].find((c) => {
-              if (normSite(c.site).toLowerCase() !== siteL) return false;
-              if (String(c.isp).trim().toLowerCase() !== ispL) return false;
-              if (typeL && String(c.linkType || '').trim().toLowerCase() !== typeL) return false;
-              return true;
-            });
-          }
-          if (!hit) {
-            hit = [...byKey.values()].find((c) => (
-              normSite(c.site).toLowerCase() === siteL
-              && String(c.isp).trim().toLowerCase() === ispL
-            ));
-          }
           if (hit && mode === 'upsert') {
-            const fresh = await store.updateCircuit(hit.id, {
-              supportEmail: d.supportEmail || hit.supportEmail,
-              supportPhone: d.supportPhone || hit.supportPhone,
-              bandwidthMbps: d.bandwidthMbps != null ? d.bandwidthMbps : hit.bandwidthMbps
+            const patch = pick({
+              site: d.site,
+              isp: d.isp,
+              linkType: d.linkType,
+              supportEmail: d.supportEmail,
+              supportPhone: d.supportPhone,
+              bandwidthMbps: d.bandwidthMbps
             });
+            byKey.delete(matchKey(hit));
+            const fresh = await store.updateCircuit(hit.id, patch);
             byKey.set(matchKey(fresh), fresh);
             updated += 1;
           }
@@ -310,14 +278,13 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
           errors.push({ row: i + 1, error: 'invalid ISP (support email belongs in support_email column)' });
           continue;
         }
-        const key = matchKey(data);
-        let hit = mode === 'upsert' ? findCircuitForUpsert(data, byKey, { isEmailBlob }) : byKey.get(key);
-        if (!hit) hit = byKey.get(key);
-        if (hit && isEmailBlob(hit.isp)) hit = findCircuitForUpsert(data, byKey, { isEmailBlob });
+        let hit = mode === 'upsert'
+          ? findCircuitForUpsert(data, byKey, { isJunkIspCircuit })
+          : byKey.get(matchKey(data));
+        if (hit && isJunkIspCircuit(hit.isp)) hit = null;
         if (hit && mode === 'upsert') {
+          byKey.delete(matchKey(hit));
           const fresh = await store.updateCircuit(hit.id, data);
-          const oldKey = matchKey(hit);
-          if (oldKey !== matchKey(fresh)) byKey.delete(oldKey);
           byKey.set(matchKey(fresh), fresh);
           updated += 1;
         } else if (!hit || mode === 'create_only') {
@@ -325,7 +292,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
           byKey.set(matchKey(circuit), circuit);
           created += 1;
         } else {
-          errors.push({ row: i + 1, error: 'duplicate site+isp+account (skipped)' });
+          errors.push({ row: i + 1, error: 'duplicate link key (store+ISP+account+type)' });
         }
       } catch (err) {
         errors.push({ row: i + 1, error: err.message || 'import failed' });

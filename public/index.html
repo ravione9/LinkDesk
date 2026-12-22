@@ -2316,7 +2316,7 @@ async function importCircuitsCsv(file){
   const upsert=confirm(
     "File: "+fileName+"\nImporting: "+importRows.length.toLocaleString()+" row(s)"+(junkIspN?(" (skipped "+junkIspN+" junk)"):"")+
     (supportN?("\n"+supportN.toLocaleString()+" rows have support contacts"):"")+
-    "\n\nOK = upsert then remove leftover junk rows in DB\nCancel = create duplicates"
+    "\n\nEach link = store code + ISP + account + type (many links per LKST…).\nOK = replace matching rows from CSV + remove junk\nCancel = create duplicates"
   );
   if(!upsert){$("circuitCsvIn").value="";return;}
   const mode="upsert";
