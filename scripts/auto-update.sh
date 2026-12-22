@@ -47,21 +47,18 @@ fi
 OLD="$(git_repo rev-parse HEAD)"
 git_repo fetch origin "$BRANCH" 2>>"$LOG_FILE" || { log "ERROR: git fetch failed"; exit 1; }
 
-if ! git_repo merge-base --is-ancestor HEAD "origin/$BRANCH" 2>/dev/null; then
-  if ! git_repo merge-base --is-ancestor "origin/$BRANCH" HEAD 2>/dev/null; then
-    log "WARN: local branch diverged from origin/$BRANCH — skipping auto-update"
-    exit 0
-  fi
-fi
-
-git_repo pull --ff-only origin "$BRANCH" >>"$LOG_FILE" 2>&1 || { log "ERROR: git pull failed"; exit 1; }
-
-NEW="$(git_repo rev-parse HEAD)"
-if [[ "$OLD" == "$NEW" ]]; then
-  log "No change (already at ${NEW:0:8})"
+REMOTE="$(git_repo rev-parse "origin/$BRANCH")"
+if [[ "$OLD" == "$REMOTE" ]]; then
+  log "No change (already at ${REMOTE:0:8})"
   exit 0
 fi
 
+if [[ -n "$(git_repo status --porcelain)" ]]; then
+  log "WARN: Resetting local changes to match origin/$BRANCH (deploy checkout)"
+fi
+git_repo reset --hard "origin/$BRANCH" >>"$LOG_FILE" 2>&1
+
+NEW="$(git_repo rev-parse HEAD)"
 log "Deploy ${OLD:0:8} → ${NEW:0:8}"
 $COMPOSE_CMD up --build -d >>"$LOG_FILE" 2>&1
 log "Done — $(git_repo log -1 --oneline)"
