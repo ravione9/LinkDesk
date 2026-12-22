@@ -105,7 +105,41 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
   });
 
   app.get('/api/complaints/:id/messages', requireUser, async (req, res) => {
-    res.json({ messages: await store.listMessages(req.params.id) });
+    const complaint = await store.getComplaint(req.params.id);
+    if (!complaint) return res.status(404).json({ error: 'Complaint not found' });
+    let messages = await store.listMessages(req.params.id);
+    const { initialMailAlreadySent, mailFor, resolveTemplateKey } = require('../mail-template');
+    const settings = require('../settings');
+    if (initialMailAlreadySent(complaint) && !messages.some((m) => m.direction === 'outbound')) {
+      const circuit = complaint.circuitId ? await store.getCircuit(complaint.circuitId) : null;
+      const vendorAsset = complaint.vendorAssetId ? await store.getVendorAsset(complaint.vendorAssetId) : null;
+      const vendor = vendorAsset
+        ? await store.getVendor(vendorAsset.vendorId)
+        : (circuit?.isp ? await store.findVendorByName(circuit.isp) : null);
+      const defaultCc = await settings.getDefaultCcList(store);
+      const fromMatch = String(complaint.mailActivity || '').match(/from\s+([^\s,]+@[^\s,]+)/i);
+      const sender = { name: '', email: fromMatch ? fromMatch[1] : '' };
+      const sent = mailFor(complaint, circuit, {
+        defaultCc,
+        templateKey: resolveTemplateKey(complaint.issueType),
+        vendorAsset,
+        vendor,
+        sender,
+        replyMode: false
+      });
+      messages = await store.upsertMessages(complaint.id, [{
+        gmailMessageId: `initial-${complaint.id}`.slice(0, 64),
+        fromAddr: sender.email || 'LinkDesk',
+        toAddr: (sent.to || []).join(', '),
+        ccAddr: (sent.cc || []).join(', '),
+        subject: sent.subject,
+        snippet: String(sent.body || '').replace(/\s+/g, ' ').slice(0, 240),
+        body: sent.body,
+        sentAt: complaint.lastMailAt || complaint.raisedAt,
+        direction: 'outbound'
+      }]);
+    }
+    res.json({ messages });
   });
 
   app.delete('/api/complaints/:id', requireUser, requireRole('admin'), async (req, res) => {

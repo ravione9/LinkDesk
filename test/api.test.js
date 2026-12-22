@@ -803,6 +803,22 @@ test('mail: cannot reload full template after initial SMTP send', async () => {
   assert.ok(!/Our ticket ref:/.test(ok.res.body.body));
 });
 
+test('mail: messages include the first sent email even if it was not stored', async () => {
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const id = res.body.complaint.id;
+  await store.updateComplaint(id, { mailStatus: 'awaiting_isp', mailActivity: 'Sent via SMTP from admin@test.com' });
+  const trail = await call(app, 'GET', `/api/complaints/${id}/messages`, { session });
+  assert.equal(trail.res.statusCode, 200);
+  assert.equal(trail.res.body.messages.length, 1);
+  assert.equal(trail.res.body.messages[0].direction, 'outbound');
+  assert.match(trail.res.body.messages[0].subject, /Internet down/);
+  assert.match(trail.res.body.messages[0].body, /LinkDesk-Track-ID/);
+});
+
 test('mail: follow-up defaults after ISP replied use Re: and operator signature', async () => {
   const { app, store } = await setup();
   await configureSmtp(store);
@@ -837,7 +853,8 @@ test('gmail: sync stores the ISP reply in the mail trail', async () => {
   assert.equal(sync.res.body.messages[0].direction, 'inbound');
   assert.match(sync.res.body.messages[0].body, /looking into it/);
   const trail = await call(app, 'GET', `/api/complaints/${res.body.complaint.id}/messages`, { session });
-  assert.equal(trail.res.body.messages.length, 1);
+  assert.ok(trail.res.body.messages.some((m) => m.direction === 'inbound' && /looking into it/.test(m.body)));
+  assert.ok(trail.res.body.messages.some((m) => m.direction === 'outbound'));
   const updated = await store.getComplaint(res.body.complaint.id);
   assert.ok(updated.gmailThreadId);
   assert.ok(updated.gmailSyncedAt);

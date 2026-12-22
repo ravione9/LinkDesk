@@ -635,6 +635,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <div class="trail-h" style="margin-bottom:8px">
         <h4 style="margin:0">Conversation</h4>
         <span style="flex:1"></span>
+        <button class="btn sm primary" type="button" id="mComp-reply" onclick="openReply()" hidden>Reply</button>
         <button class="btn sm" type="button" id="mComp-sync" onclick="syncTrail()">↻ Sync Gmail</button>
       </div>
       <p class="hint" id="mComp-trailHint" style="margin:0 0 10px">Each email is shown in full. Sent messages stay locked.</p>
@@ -1856,24 +1857,50 @@ function mailComposePhase(cmp){
   if(cmp.mailStatus==="none"&&!String(cmp.mailActivity||"").includes("Sent via SMTP"))return "initial";
   return "followup";
 }
+function openReply(){
+  const wrap=$("drawer-compose-wrap");
+  const block=$("mComp-mailBlock");
+  const title=$("mComp-composeTitle");
+  const banner=$("mComp-followupBanner");
+  const send=$("mComp-send");
+  const panel=$("mComp-tmplPanel");
+  if(wrap)wrap.hidden=false;
+  if(block)block.hidden=false;
+  if(panel)panel.hidden=false;
+  if(title){title.hidden=false;title.textContent="Reply";}
+  if(banner){
+    banner.hidden=false;
+    banner.textContent="Reply stays on the same thread. Sent messages above stay locked.";
+  }
+  if(send)send.hidden=false;
+  (block||wrap)?.scrollIntoView({block:"nearest"});
+  const body=$("mComp-body");
+  if(body)body.focus();
+}
 function applyMailComposeLock(cmp,phase){
   const follow=(phase||mailComposePhase(cmp))==="followup";
+  const writable=canWrite()&&(!cmp||cmp.status==="open");
+  const composerOpen=writable&&!follow;
   const banner=$("mComp-followupBanner");
   const chips=$("mComp-tmplChips");
   const hint=$("mComp-replyHint");
   const title=$("mComp-composeTitle");
   const subj=$("mComp-subj");
-  const body=$("mComp-body");
+  const replyBtn=$("mComp-reply");
+  const block=$("mComp-mailBlock");
+  const panel=$("mComp-tmplPanel");
+  const send=$("mComp-send");
   if(chips)chips.hidden=follow;
-  if(hint)hint.hidden=!follow;
-  if(title)title.textContent=follow?"Reply on this thread":"Email the ISP";
+  if(hint)hint.hidden=!follow||!composerOpen;
+  if(title){title.hidden=!composerOpen;title.textContent=follow?"Reply":"Email the ISP";}
   if(subj)subj.readOnly=follow;
-  if(body){body.readOnly=false;if(body.parentElement)body.parentElement.hidden=false;}
+  if(replyBtn)replyBtn.hidden=!follow||!writable;
+  if(block)block.hidden=!composerOpen;
+  if(panel)panel.hidden=!composerOpen;
+  if(send)send.hidden=!composerOpen;
   if(banner){
-    banner.hidden=!follow;
-    banner.textContent=cmp?.mailStatus==="isp_replied"
-      ?"ISP replied in Activity. That mail is locked. Write the next reply below, then review and send."
-      :"The first email is in Activity and is locked. This box is only the next reply.";
+    banner.hidden=!composerOpen||!follow;
+    banner.textContent="Reply stays on the same thread. Sent messages above stay locked.";
   }
   updateSendButtonState();
 }
@@ -1910,7 +1937,8 @@ async function loadComplaintMailDefaults(id){
     const cmp=state.complaints.find(x=>x.id===id);
     const c=cmp?state.circuits.find(x=>x.id===cmp.circuitId):null;
     if(cmp){const e=emailFor(c,cmp);const defaultCc=state.mail?.defaultCc||[];
-    applyMailDefaults({to:e.to,cc:[...new Set([...e.cc,...parseCcInput(cmp.mailCc),...defaultCc])],subject:e.subject,body:e.body,templateKey:"link_down",templates:[]});}
+    applyMailDefaults({to:e.to,cc:[...new Set([...e.cc,...parseCcInput(cmp.mailCc),...defaultCc])],subject:e.subject,body:e.body,templateKey:"link_down",templates:[]});
+    applyMailComposeLock(cmp,phase);}
   }
 }
 function openSendReview(){
@@ -1959,7 +1987,8 @@ async function openComplaint(id){
   const reviewed=$("mComp-reviewed");if(reviewed)reviewed.checked=false;
   const mailBlock=$("mComp-mailBlock");
   const showMail=canWrite()&&cmp.status==="open";
-  if(mailBlock)mailBlock.hidden=!showMail;
+  const follow=mailComposePhase(cmp)==="followup";
+  if(mailBlock)mailBlock.hidden=!showMail||follow;
   const composeWrap=$("drawer-compose-wrap");
   if(composeWrap){composeWrap.hidden=!showMail;composeWrap.open=showMail;}
   const resBtn=$("drawer-resolve");
@@ -1976,13 +2005,16 @@ async function openComplaint(id){
   const e=readEmailInputs();
   $("mComp-note").value=cmp.notes||"";
   $("mComp-result").innerHTML="";
-  $("mComp-send").hidden=!showMail;
-  $("mComp-tmplPanel").hidden=!showMail;
+  const followNow=mailComposePhase(cmp)==="followup";
+  $("mComp-send").hidden=!showMail||followNow;
+  $("mComp-tmplPanel").hidden=!showMail||followNow;
   updateSendButtonState();
   $("mComp-sync").hidden=!canWrite();
   $("mComp-mailto").href="mailto:"+encodeURIComponent(e.to.join(","))+(e.cc.length?"?cc="+encodeURIComponent(e.cc.join(","))+"&":"?")+"subject="+encodeURIComponent(e.subject)+"&body="+encodeURIComponent(e.body);
   $("mComp-trail").innerHTML='<div class="loading"><span class="spinner"></span>Loading trail…</div>';
-  $("mComp-trailHint").textContent=cmp.gmailSyncedAt?"Last synced "+fmtDT(cmp.gmailSyncedAt)+" · "+(cmp.mailStatus||"none").replace("_"," "):"Search Gmail for this ticket reference";
+  $("mComp-trailHint").textContent=mailComposePhase(cmp)==="followup"
+    ?"Sent mail is locked. Use Reply to write the next message on the same thread."
+    :"Nothing has been sent yet.";
   openComplaintDrawer();
   loadTrail(cmp.id);
 }
@@ -1994,17 +2026,20 @@ async function loadTrail(id){
 }
 function renderTrail(messages){
   const list=(messages||[]).slice().sort((a,b)=>String(a.sentAt||"").localeCompare(String(b.sentAt||"")));
-  const gmailOut=list.some(m=>m.direction==="outbound"&&!String(m.gmailMessageId||"").startsWith("smtp-")&&!String(m.gmailMessageId||"").startsWith("draft-"));
-  const shown=list.filter(m=>!(gmailOut&&(String(m.gmailMessageId||"").startsWith("smtp-")||String(m.gmailMessageId||"").startsWith("draft-"))));
+  const placeholder=m=>/^(smtp-|draft-|initial-)/.test(String(m.gmailMessageId||""));
+  const realOut=list.some(m=>m.direction==="outbound"&&!placeholder(m));
+  const shown=list.filter(m=>!(realOut&&placeholder(m)));
   if(!shown.length){
     $("mComp-trail").innerHTML=`<p class="hint">No emails on this ticket yet. The message you send appears here in full, the same way a service desk shows the conversation.</p>`;
     return;
   }
+  const cmp=state.complaints.find(x=>x.id===state.complaintId);
+  const allowReply=canWrite()&&cmp&&cmp.status==="open"&&mailComposePhase(cmp)==="followup";
   $("mComp-trail").innerHTML=shown.map(m=>{
     const who=esc(m.fromAddr||(m.direction==="outbound"?"You":"ISP"));
     const when=m.sentAt?esc(fmtDT(m.sentAt)):"";
     return `<article class="thread-mail">
-      <div class="thread-top"><span class="dir ${m.direction==="outbound"?"out":"in"}">${m.direction==="outbound"?"SENT":"RECEIVED"}</span><span class="who">${who}</span><span class="when">${when}</span></div>
+      <div class="thread-top"><span class="dir ${m.direction==="outbound"?"out":"in"}">${m.direction==="outbound"?"SENT":"RECEIVED"}</span><span class="who">${who}</span><span class="when">${when}</span>${allowReply?`<button class="btn sm" type="button" onclick="openReply()">Reply</button>`:""}</div>
       ${m.toAddr?`<div class="meta"><b>To:</b> ${esc(m.toAddr)}</div>`:""}
       ${m.ccAddr?`<div class="meta"><b>Cc:</b> ${esc(m.ccAddr)}</div>`:""}
       ${m.subject?`<div class="meta"><b>Subject:</b> ${esc(m.subject)}</div>`:""}
