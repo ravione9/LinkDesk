@@ -1,0 +1,22 @@
+Uploading from this folder on your PC
+=====================================
+
+File: internet_data_22-12-26_linkdesk_import.csv
+  - OK for: store code (LKST…), ISP name, account ID, link type, SDWAN vendor rows
+  - NOT included: support email, support phone, speed (PDF had no those columns)
+
+For full ISP support contacts (like your Excel sheet):
+
+  1. Copy your Excel file here, e.g. internet_data.xlsx
+
+  2. On your PC, in the project folder:
+     pip install openpyxl
+     python scripts/xlsx-internet-inventory-to-csv.py data/internet_data.xlsx data/internet_FULL_linkdesk_import.csv
+
+  3. In LinkDesk → Link inventory → Import CSV
+     Pick: data/internet_FULL_linkdesk_import.csv
+     Click OK (upsert) to update support email / phone / speed on existing links.
+
+  OR: Excel → Save As → CSV UTF-8 into this data folder, then Import CSV.
+      Headers must include: STORE CODE, INTERNET SUPPLIER NAME, INTERNET ACCOUNT ID,
+      ISP Support Team Email ID, Speed, (phone column).

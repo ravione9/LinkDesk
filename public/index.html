@@ -2256,24 +2256,44 @@ function parseCsvText(text){
     return row;
   });
 }
+function csvRowHasSupportContacts(row){
+  for(const [k,v] of Object.entries(row)){
+    const n=String(k).trim().toLowerCase();
+    if((/support.*email|isp.*email|noc.*email/.test(n)||n==="support_email")&&String(v||"").trim())return true;
+    if((/support.*phone|isp.*phone|isp.*tel|telephone|contact.*number/.test(n)||n==="support_phone")&&String(v||"").trim())return true;
+  }
+  return false;
+}
 async function importCircuitsCsv(file){
   if(!file)return;
   const text=await file.text();
   const rows=parseCsvText(text);
   if(!rows.length){toast("CSV has no data rows","err");return;}
+  const supportN=rows.filter(csvRowHasSupportContacts).length;
+  if(rows.length>20&&supportN===0){
+    const cont=confirm(
+      "This file has no ISP support email/phone filled in any row.\n\n"+
+      "If you picked data/internet_data_22-12-26_linkdesk_import.csv — that came from the PDF and only has store, ISP, and account (no contacts or speed).\n\n"+
+      "For support mail & phone: put your Excel in the data folder, run scripts/xlsx-internet-inventory-to-csv.py, or Save As CSV from Excel with columns like “ISP Support Team Email ID” and “Speed”.\n\n"+
+      "Continue import anyway?"
+    );
+    if(!cont){$("circuitCsvIn").value="";return;}
+  }
   const upsert=confirm("Import "+rows.length.toLocaleString()+" row(s).\n\nOK = update existing (same site + ISP + account ID)\nCancel = always create new circuits");
   const mode=upsert?"upsert":"create_only";
   const BATCH=200;
-  let created=0,updated=0,errs=0;
+  let created=0,updated=0,vendorCreated=0,vendorUpdated=0,errs=0;
   try{
     if(rows.length>BATCH)toast(`Importing ${rows.length.toLocaleString()} rows in batches…`,"ok");
     for(let i=0;i<rows.length;i+=BATCH){
       const chunk=rows.slice(i,i+BATCH);
       const r=await api("/api/circuits/import",{method:"POST",body:{rows:chunk,mode}});
-      created+=r.created||0;updated+=r.updated||0;errs+=(r.errors||[]).length;
+      created+=r.created||0;updated+=r.updated||0;
+      vendorCreated+=r.vendorCreated||0;vendorUpdated+=r.vendorUpdated||0;
+      errs+=(r.errors||[]).length;
     }
-    const vn=(r.vendorCreated||0)+(r.vendorUpdated||0);
-    toast(`Import done: ${created} ISP created, ${updated} updated`+(vn?`, ${r.vendorCreated||0} vendor added / ${r.vendorUpdated||0} updated`:"")+(errs?`, ${errs} row errors`:""),errs?"err":"ok");
+    const vn=vendorCreated+vendorUpdated;
+    toast(`Import done: ${created} ISP created, ${updated} updated`+(vn?`, ${vendorCreated} vendor added / ${vendorUpdated} updated`:"")+(supportN?` · ${supportN} rows had support contacts`:" · no support contacts in file")+(errs?`, ${errs} row errors`:""),errs?"err":"ok");
     await refresh();
   }catch(e){toast("Import failed: "+e.message,"err");}
   $("circuitCsvIn").value="";
