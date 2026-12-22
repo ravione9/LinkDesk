@@ -3,6 +3,10 @@ const https = require('https');
 const express = require('express');
 const { validateTlsPair } = require('./tls-util');
 
+/** @type {import('http').Server[]} */
+let activeServers = [];
+let boundApp = null;
+
 function listenHttp({ app, port, redirectToHttps }) {
   const handler = redirectToHttps
     ? createRedirectApp(redirectToHttps)
@@ -32,14 +36,32 @@ function createRedirectApp({ port, hostHint }) {
   return r;
 }
 
+function closeServer(server) {
+  return new Promise((resolve) => {
+    server.close(() => resolve());
+  });
+}
+
+async function closeAllServers() {
+  const closing = activeServers.map((s) => closeServer(s));
+  activeServers = [];
+  await Promise.all(closing);
+}
+
+function registerApp(app) {
+  boundApp = app;
+}
+
 async function startWebListeners(app, tlsCfg) {
+  registerApp(app);
+  const servers = [];
   const started = [];
   const redirect = tlsCfg.redirectHttpToHttps && tlsCfg.httpsEnabled
     ? { port: tlsCfg.httpsPort }
     : null;
 
   if (tlsCfg.httpEnabled) {
-    await listenHttp({ app, port: tlsCfg.httpPort, redirectToHttps: redirect });
+    servers.push(await listenHttp({ app, port: tlsCfg.httpPort, redirectToHttps: redirect }));
     if (redirect) {
       console.log(`[boot] HTTP :${tlsCfg.httpPort} → redirect to HTTPS :${tlsCfg.httpsPort}`);
     } else {
@@ -52,12 +74,12 @@ async function startWebListeners(app, tlsCfg) {
     if (!tlsCfg.certPem || !tlsCfg.keyPem) {
       console.warn('[boot] HTTPS enabled in settings but certificate/key missing — skipping HTTPS listener');
     } else {
-      await listenHttps({
+      servers.push(await listenHttps({
         app,
         port: tlsCfg.httpsPort,
         certPem: tlsCfg.certPem,
         keyPem: tlsCfg.keyPem
-      });
+      }));
       console.log(`[boot] HTTPS https://0.0.0.0:${tlsCfg.httpsPort}`);
       started.push('https');
     }
@@ -66,7 +88,19 @@ async function startWebListeners(app, tlsCfg) {
   if (!started.length) {
     throw new Error('No HTTP/HTTPS listener enabled — enable HTTP or HTTPS in Settings → TLS');
   }
-  return started;
+  activeServers = servers;
+  return { started, servers };
 }
 
-module.exports = { startWebListeners };
+/** Re-read TLS from DB and rebind listeners (after Settings save). */
+async function reloadWebListeners(store) {
+  if (!boundApp) return null;
+  const settings = require('./settings');
+  await closeAllServers();
+  const tlsCfg = await settings.getTlsListenConfig(store);
+  const { started } = await startWebListeners(boundApp, tlsCfg);
+  console.log(`[listen] Reloaded listeners: ${started.join(', ')}`);
+  return { started };
+}
+
+module.exports = { startWebListeners, registerApp, reloadWebListeners, closeAllServers };

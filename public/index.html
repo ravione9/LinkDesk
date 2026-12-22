@@ -2022,8 +2022,9 @@ async function saveIntegrationTls(){
   if(cert)body.certPem=cert;
   if(key)body.keyPem=key;
   try{
-    await api("/api/settings",{method:"PATCH",body:{tls:body}});
-    toast("TLS saved — restart the app/container to apply listeners","ok");
+    const r=await api("/api/settings",{method:"PATCH",body:{tls:body}});
+    const modes=r.listenersReloaded?.length?r.listenersReloaded.join(" + "):"HTTP/HTTPS";
+    toast("TLS saved — "+modes+" listeners reloaded","ok");
     state.integrationSettings=null;await refresh();
   }catch(e){toast(e.message,"err");}
 }

@@ -36,7 +36,8 @@ function runGmailAutoSync() {
     sessionMw: sessionMiddleware({ sessionSecret, cookieSecure })
   });
   const tlsCfg = await settings.getTlsListenConfig(store);
-  await startWebListeners(app, tlsCfg);
+  const { started: listenModes } = await startWebListeners(app, tlsCfg);
+  console.log(`[boot] Listening (${listenModes.join(' + ')})`);
 
   if (GMAIL_POLL_MS > 0) {
     setInterval(runGmailAutoSync, GMAIL_POLL_MS);

@@ -568,6 +568,30 @@ test('settings: TLS cert/key saved in database (admin only)', async () => {
   assert.ok(raw);
 });
 
+test('settings: TLS save reloads HTTP listeners when server is bound', async () => {
+  const { app, store } = await setup();
+  const listen = require('../server/listen');
+  const expressApp = app;
+  await listen.startWebListeners(expressApp, {
+    httpEnabled: true,
+    httpsEnabled: false,
+    httpPort: 0,
+    httpsPort: 3443,
+    redirectHttpToHttps: false,
+    certPem: '',
+    keyPem: ''
+  });
+  const session = await login(app, 'admin@test.com');
+  const patched = await call(app, 'PATCH', '/api/settings', {
+    session,
+    body: { tls: { httpEnabled: true, httpsEnabled: false, httpPort: 3015, httpsPort: 3443 } }
+  });
+  assert.equal(patched.res.statusCode, 200);
+  assert.ok(Array.isArray(patched.res.body.listenersReloaded));
+  assert.ok(patched.res.body.listenersReloaded.includes('http'));
+  await listen.closeAllServers();
+});
+
 test('mail: follow-up defaults after ISP replied use Re: and operator signature', async () => {
   const { app, store } = await setup();
   await configureSmtp(store);

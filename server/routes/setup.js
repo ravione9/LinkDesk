@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const settings = require('../settings');
+const { reloadWebListeners } = require('../listen');
 
 module.exports = function mountSetup(app, store, { requireUser, requireRole }) {
   app.get('/api/setup/status', async (req, res) => {
@@ -55,16 +56,23 @@ module.exports = function mountSetup(app, store, { requireUser, requireRole }) {
 
   app.patch('/api/settings', requireUser, requireRole('admin'), async (req, res) => {
     const body = req.body || {};
+    let listenersReloaded = null;
     try {
       if (body.app) await settings.saveAppSettings(store, body.app);
       if (body.smtp) await settings.saveSmtpSettings(store, body.smtp);
       if (body.gmail) await settings.saveGmailSettings(store, body.gmail);
       if (body.oidc) await settings.saveOidcSettings(store, body.oidc);
       if (body.ops) await settings.saveOpsSettings(store, body.ops);
-      if (body.tls) await settings.saveTlsSettings(store, body.tls);
+      if (body.tls) {
+        await settings.saveTlsSettings(store, body.tls);
+        listenersReloaded = await reloadWebListeners(store);
+      }
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
-    res.json({ settings: await settings.getAdminSettings(store) });
+    res.json({
+      settings: await settings.getAdminSettings(store),
+      listenersReloaded: listenersReloaded ? listenersReloaded.started : null
+    });
   });
 };

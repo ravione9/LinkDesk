@@ -243,7 +243,7 @@ async function tlsAdminView(store) {
     keySet: hasKey,
     certHint: hasCert ? certSummary(t.certPem) : '',
     configured: t.httpsEnabled && hasCert && hasKey,
-    restartNote: 'Restart the LinkDesk app (container) after changing ports or TLS listeners.'
+    restartNote: 'Saving HTTP/HTTPS settings automatically reloads listeners. Ensure Docker/firewall maps the ports you set here.'
   };
 }
 
