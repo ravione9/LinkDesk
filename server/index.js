@@ -8,7 +8,7 @@ const { sessionMiddleware } = require('./auth');
 const gmailApi = require('./gmail');
 const { GMAIL_POLL_MS, ILL_PING_INTERVAL_MS } = require('./constants');
 const { startIllMonitor } = require('./ill-monitor');
-const { startWebListeners } = require('./listen');
+const { startWebListenersSafe } = require('./listen');
 
 function runGmailAutoSync() {
   return gmailApi.syncOpenComplaints(store).then((r) => {
@@ -36,8 +36,11 @@ function runGmailAutoSync() {
     sessionMw: sessionMiddleware({ sessionSecret, cookieSecure })
   });
   const tlsCfg = await settings.getTlsListenConfig(store);
-  const { started: listenModes } = await startWebListeners(app, tlsCfg);
-  console.log(`[boot] Listening (${listenModes.join(' + ')})`);
+  const { started: listenModes } = await startWebListenersSafe(app, tlsCfg);
+  console.log(`[boot] Listening (${listenModes.join(' + ')}) on HTTP:${tlsCfg.httpPort}${tlsCfg.envBindPorts ? ' (env)' : ''}`);
+  if (tlsCfg.httpsEnabled && listenModes.includes('https')) {
+    console.log(`[boot] HTTPS port ${tlsCfg.httpsPort} (public/redirect ${tlsCfg.redirectHttpsPort ?? tlsCfg.httpsPort})`);
+  }
 
   if (GMAIL_POLL_MS > 0) {
     setInterval(runGmailAutoSync, GMAIL_POLL_MS);

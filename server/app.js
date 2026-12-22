@@ -16,6 +16,7 @@ const mountIll = require('./routes/ill');
 function createApp({ store, sessionMw }) {
   const app = express();
   app.disable('x-powered-by');
+  if (typeof app.set === 'function') app.set('trust proxy', 1);
   app.use(async (req, res, next) => {
     try {
       if (await settings.getCookieSecure(store)) app.set('trust proxy', 1);

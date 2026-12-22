@@ -10,6 +10,7 @@ COPY server ./server
 COPY public ./public
 
 ENV NODE_ENV=production
-EXPOSE 3015
+ENV LINKDESK_USE_ENV_PORTS=1
+EXPOSE 3015 3443
 
 CMD ["node", "server/index.js"]

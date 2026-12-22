@@ -18,6 +18,7 @@ function makeExpress() {
       patch(path, ...h) { this.routes.push({ method: 'PATCH', path, handlers: h }); },
       delete(path, ...h) { this.routes.push({ method: 'DELETE', path, handlers: h }); },
       disable() {},
+      set() { return this; },
       listen() {}
     };
     express._apps.push(app);

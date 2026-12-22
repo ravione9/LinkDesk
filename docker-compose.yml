@@ -20,7 +20,9 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-3015}:${PORT:-3015}"
+      # Public HTTPS on 443: set GUI HTTPS port to 443 and use "443:3443" (container HTTPS_PORT defaults to 3443)
       - "${HTTPS_PORT:-3443}:${HTTPS_PORT:-3443}"
+      # - "443:3443"
     environment:
       DB_HOST: db
       DB_PORT: 3306
@@ -29,6 +31,7 @@ services:
       DB_NAME: ${DB_NAME:-linkdesk}
       PORT: ${PORT:-3015}
       HTTPS_PORT: ${HTTPS_PORT:-3443}
+      LINKDESK_USE_ENV_PORTS: ${LINKDESK_USE_ENV_PORTS:-1}
       GMAIL_POLL_MS: ${GMAIL_POLL_MS:-300000}
       ILL_PING_INTERVAL_MS: ${ILL_PING_INTERVAL_MS:-60000}
       ILL_DOWN_ALERT_MS: ${ILL_DOWN_ALERT_MS:-300000}

@@ -208,6 +208,24 @@ function clampPort(n, fallback) {
   return Math.floor(p);
 }
 
+function envPort(name, fallback) {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n >= 1 && n <= 65535 ? Math.floor(n) : fallback;
+}
+
+/** In Docker, bind PORT / HTTPS_PORT from env; DB ports are the public/redirect ports users browse to. */
+function useEnvListenPorts() {
+  if (process.env.LINKDESK_TRUST_DB_PORTS === '1' || process.env.LINKDESK_TRUST_DB_PORTS === 'true') {
+    return false;
+  }
+  if (process.env.LINKDESK_USE_ENV_PORTS === '0' || process.env.LINKDESK_USE_ENV_PORTS === 'false') {
+    return false;
+  }
+  return process.env.NODE_ENV === 'production'
+    || process.env.LINKDESK_USE_ENV_PORTS === '1'
+    || process.env.LINKDESK_USE_ENV_PORTS === 'true';
+}
+
 async function getTlsConfig(store) {
   const t = (await load(store)).tls || {};
   return {
@@ -223,9 +241,15 @@ async function getTlsConfig(store) {
 
 async function getTlsListenConfig(store) {
   const t = await getTlsConfig(store);
-  const httpPort = t.httpPort || Number(process.env.PORT || 3015);
-  const httpsPort = t.httpsPort || Number(process.env.HTTPS_PORT || 3443);
-  return { ...t, httpPort, httpsPort };
+  const envHttp = envPort('PORT', 3015);
+  const envHttps = envPort('HTTPS_PORT', 3443);
+  const dbHttp = t.httpPort != null ? t.httpPort : envHttp;
+  const dbHttps = t.httpsPort != null ? t.httpsPort : envHttps;
+  const envBind = useEnvListenPorts();
+  const httpPort = envBind ? envHttp : dbHttp;
+  const httpsPort = envBind ? envHttps : dbHttps;
+  const redirectHttpsPort = dbHttps;
+  return { ...t, httpPort, httpsPort, redirectHttpsPort, envBindPorts: envBind };
 }
 
 async function tlsAdminView(store) {
@@ -233,17 +257,24 @@ async function tlsAdminView(store) {
   const listen = await getTlsListenConfig(store);
   const hasCert = !!t.certPem;
   const hasKey = !!t.keyPem;
+  const dbHttp = t.httpPort != null ? t.httpPort : listen.httpPort;
+  const dbHttps = t.httpsPort != null ? t.httpsPort : listen.httpsPort;
   return {
     httpEnabled: t.httpEnabled,
     httpsEnabled: t.httpsEnabled,
-    httpPort: listen.httpPort,
-    httpsPort: listen.httpsPort,
+    httpPort: dbHttp,
+    httpsPort: dbHttps,
+    listenHttpPort: listen.httpPort,
+    listenHttpsPort: listen.httpsPort,
+    envBindPorts: listen.envBindPorts,
     redirectHttpToHttps: t.redirectHttpToHttps,
     certSet: hasCert,
     keySet: hasKey,
     certHint: hasCert ? certSummary(t.certPem) : '',
     configured: t.httpsEnabled && hasCert && hasKey,
-    restartNote: 'Saving HTTP/HTTPS settings automatically reloads listeners. Ensure Docker/firewall maps the ports you set here.'
+    restartNote: listen.envBindPorts
+      ? 'In Docker, the app binds to PORT and HTTPS_PORT from the container environment. The HTTPS port below is the public URL / redirect port (e.g. 443 with compose mapping 443:3443).'
+      : 'Saving HTTP/HTTPS settings automatically reloads listeners. Ensure Docker/firewall maps the ports you set here.'
   };
 }
 

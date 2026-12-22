@@ -18,9 +18,20 @@ function listenOn(server, port) {
 }
 
 async function listenHttp({ app, port, redirectToHttps }) {
-  const handler = redirectToHttps
-    ? createRedirectApp(redirectToHttps)
-    : app;
+  let handler;
+  if (redirectToHttps) {
+    const redirectApp = createRedirectApp(redirectToHttps);
+    handler = (req, res) => {
+      const path = (req.url || '').split('?')[0];
+      if (path === '/api' || path.startsWith('/api/')) {
+        app(req, res);
+        return;
+      }
+      redirectApp(req, res);
+    };
+  } else {
+    handler = app;
+  }
   const server = http.createServer(handler);
   try {
     return await listenOn(server, port);
@@ -45,13 +56,16 @@ function createRedirectApp({ port, hostHint }) {
   r.use((req, res) => {
     const host = (hostHint || req.hostname || 'localhost').split(':')[0];
     const path = req.originalUrl || '/';
-    res.redirect(301, `https://${host}:${port}${path}`);
+    const p = Number(port);
+    const portPart = p === 443 || !Number.isFinite(p) ? '' : `:${p}`;
+    res.redirect(301, `https://${host}${portPart}${path}`);
   });
   return r;
 }
 
 function closeServer(server) {
   return new Promise((resolve) => {
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
     server.close(() => resolve());
   });
 }
@@ -60,6 +74,7 @@ async function closeAllServers() {
   const closing = activeServers.map((s) => closeServer(s));
   activeServers = [];
   await Promise.all(closing);
+  await new Promise((r) => setTimeout(r, 200));
 }
 
 function registerApp(app) {
@@ -71,7 +86,7 @@ async function startWebListeners(app, tlsCfg) {
   const servers = [];
   const started = [];
   const redirect = tlsCfg.redirectHttpToHttps && tlsCfg.httpsEnabled
-    ? { port: tlsCfg.httpsPort }
+    ? { port: tlsCfg.redirectHttpsPort ?? tlsCfg.httpsPort }
     : null;
 
   try {
@@ -128,6 +143,16 @@ async function reloadWebListeners(store, previousTlsCfg) {
         console.warn('[listen] Reload failed; restored previous listeners:', err.message || err);
       } catch (restoreErr) {
         console.error('[listen] Could not restore previous listeners:', restoreErr.message || restoreErr);
+        try {
+          await startWebListeners(boundApp, {
+            ...previousTlsCfg,
+            httpsEnabled: false,
+            redirectHttpToHttps: false
+          });
+          console.warn('[listen] Restored HTTP-only emergency listeners');
+        } catch (emergencyErr) {
+          console.error('[listen] Emergency HTTP listener failed:', emergencyErr.message || emergencyErr);
+        }
       }
     }
     throw err;
@@ -141,6 +166,28 @@ function expectedListenerModes(tlsCfg) {
   return started;
 }
 
+/** Start listeners; if HTTPS fails, retry with HTTP-only so the app stays reachable. */
+async function startWebListenersSafe(app, tlsCfg) {
+  try {
+    return await startWebListeners(app, tlsCfg);
+  } catch (err) {
+    if (!tlsCfg.httpsEnabled) throw err;
+    console.error('[boot] HTTPS listener failed:', err.message || err);
+    const fallback = {
+      ...tlsCfg,
+      httpsEnabled: false,
+      redirectHttpToHttps: false
+    };
+    console.warn('[boot] Starting HTTP only so you can fix TLS in Settings');
+    return await startWebListeners(app, fallback);
+  }
+}
+
 module.exports = {
-  startWebListeners, registerApp, reloadWebListeners, closeAllServers, expectedListenerModes
+  startWebListeners,
+  startWebListenersSafe,
+  registerApp,
+  reloadWebListeners,
+  closeAllServers,
+  expectedListenerModes
 };
