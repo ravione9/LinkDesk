@@ -1024,6 +1024,30 @@ test('mail: follow-up defaults after ISP replied use Re: and the configured mail
   assert.equal(def.res.body.fromName, 'Network Ops');
 });
 
+test('mail: conversation keeps only the new reply, not the quoted thread', () => {
+  const { freshMailText } = require('../server/mail-util');
+  const raw = [
+    'Hi Poola,',
+    '',
+    'We formatted the PC, and it is dhcp only and not getting ip, can you align',
+    'some one for this.',
+    '',
+    'On Wed, Dec 23, 2026 at 12:42 PM Poola Ganesh <ganesh@orientindia.net> wrote:',
+    '',
+    '> Hi Ravi Verma,',
+    '> Yesterday, during the video call, we tested the internet connectivity'
+  ].join('\n');
+  const fresh = freshMailText(raw);
+  assert.match(fresh, /Hi Poola/);
+  assert.match(fresh, /formatted the PC/);
+  assert.doesNotMatch(fresh, /wrote:/);
+  assert.doesNotMatch(fresh, /Yesterday/);
+  const wrapped = 'Hi Ganesh,\n\nwe checked\n\nOn Wed, Dec 23, 2026 at 12:24 PM Surya Kant Tripathi <\nsurya.tripathi@lenskart.com> wrote:\n\n> Hi team,\n> Site: LKST464';
+  const short = freshMailText(wrapped);
+  assert.match(short, /we checked/);
+  assert.doesNotMatch(short, /LKST464/);
+});
+
 test('store: ISO mail timestamps convert to Date for MySQL', () => {
   const { toSqlDate } = require('../server/store');
   const d = toSqlDate('2026-12-22T18:39:20.000Z');

@@ -152,7 +152,14 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
         direction: 'outbound'
       }]);
     }
-    res.json({ messages });
+    const { freshMailText } = require('../mail-util');
+    res.json({
+      messages: messages.map((m) => ({
+        ...m,
+        body: freshMailText(m.body),
+        snippet: freshMailText(m.snippet)
+      }))
+    });
   });
 
   app.delete('/api/complaints/:id', requireUser, requireRole('admin'), async (req, res) => {

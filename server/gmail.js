@@ -1,6 +1,6 @@
 const { google } = require('googleapis');
 const settings = require('./settings');
-const { gmailSearchQuery } = require('./mail-util');
+const { gmailSearchQuery, freshMailText } = require('./mail-util');
 
 const READ_SCOPE = settings.GMAIL_READ_SCOPE;
 const COMPOSE_SCOPE = settings.GMAIL_COMPOSE_SCOPE;
@@ -278,8 +278,8 @@ async function collectThreads(store, complaint) {
           toAddr: header(msg.payload, 'To'),
           ccAddr: header(msg.payload, 'Cc'),
           subject,
-          snippet,
-          body: extractText(msg.payload).slice(0, 50000),
+          snippet: freshMailText(snippet),
+          body: freshMailText(extractText(msg.payload).slice(0, 50000)),
           sentAt: sentAt && !isNaN(sentAt) ? sentAt.toISOString() : null,
           direction: fromEmail && desk.has(fromEmail) ? 'outbound' : 'inbound',
           mailbox: meEmail

@@ -4,7 +4,7 @@ const {
 const smtp = require('../smtp');
 const settings = require('../settings');
 const gmailApi = require('../gmail');
-const { parseEmails, uniqueEmails } = require('../mail-util');
+const { parseEmails, uniqueEmails, freshMailText } = require('../mail-util');
 
 function activityLine(text) {
   return `[${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC] ${text}`;
@@ -92,6 +92,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       const looksInitial = /Our ticket ref:|LinkDesk-Track-ID:/i.test(custom);
       body = looksInitial ? defaults.body : (custom || defaults.body);
     }
+    body = freshMailText(body);
     if (!subject) return res.status(400).json({ error: 'Subject is required' });
     if (!to.length) return res.status(400).json({ error: 'At least one To address is required' });
 
@@ -162,6 +163,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       const looksInitial = /Our ticket ref:|LinkDesk-Track-ID:/i.test(custom);
       body = looksInitial ? defaults.body : (custom || defaults.body);
     }
+    body = freshMailText(body);
     if (!subject) return res.status(400).json({ error: 'Subject is required' });
     if (!to.length) return res.status(400).json({ error: 'At least one To address is required' });
 
