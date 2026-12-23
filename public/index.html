@@ -1173,6 +1173,13 @@ function displaySiteCode(site){
   const m=t.match(/\b(LKST\s*\d+)\b/i);
   return m?m[1].replace(/\s+/g,"").toUpperCase():t;
 }
+function storeCodeQuery(q){
+  const t=String(q||"").trim().replace(/\s+/g,"");
+  const m=t.match(/^(?:LKST)?(\d+)$/i);
+  if(!m)return null;
+  if(!/^lkst/i.test(t)&&t.length<3)return null;
+  return "LKST"+m[1];
+}
 function vendorSupportEmail(a){
   const v=state.vendors.find(x=>x.id===a.vendorId);
   return a.supportEmail||v?.supportEmail||"";
@@ -1202,6 +1209,8 @@ function circuitFiltered(){
     if(state.circuitFilter==="vendor"&&(row._kind!=="vendor"||!live))return false;
     if(state.circuitFilter==="isp"&&(row._kind!=="circuit"||!live))return false;
     if(!q)return true;
+    const code=storeCodeQuery(q);
+    if(code)return displaySiteCode(row.site)===code;
     const hay=(row.site+" "+(row.isp||row.vendorName||"")+" "+(row.accountId||"")+" "+(row.address||"")+" "+(row.siteEmail||"")+" "+(row.smName||"")+" "+(row.deviceBrand||"")+" "+(row.label||"")).toLowerCase();
     return hay.includes(q);
   });
@@ -1560,10 +1569,28 @@ async function markVendorRestored(id){
   try{await api("/api/vendor-assets/"+id+"/restore",{method:"POST"});toast("Marked restored","ok");await refresh();}
   catch(e){toast(e.message,"err");}
 }
+function rememberComplaint(complaint,linkId,kind){
+  if(!complaint)return;
+  state.complaints=state.complaints.filter(c=>c.id!==complaint.id);
+  state.complaints.unshift(complaint);
+  state.dataRev="";
+  const down=/down|unreachable|outage/i.test(complaint.issueType||"");
+  if(down&&kind==="circuit"){
+    const c=state.circuits.find(x=>x.id===linkId);
+    if(c&&!c.downSince)c.downSince=complaint.raisedAt;
+  }
+  if(down&&kind==="vendor"){
+    const a=state.vendorAssets.find(x=>x.id===linkId);
+    if(a&&!a.downSince)a.downSince=complaint.raisedAt;
+  }
+  renderHeaderStatus();
+}
 async function raiseVendorComplaint(id,issueType){
   try{
     const {complaint}=await api("/api/complaints",{method:"POST",body:{vendorAssetId:id,issueType}});
-    await refresh();openComplaint(complaint.id);toast("Complaint logged — "+complaint.ticket,"ok");
+    rememberComplaint(complaint,id,"vendor");
+    openComplaint(complaint.id);
+    toast("Complaint logged — "+complaint.ticket,"ok");
   }catch(e){toast("Could not raise complaint: "+e.message,"err");}
 }
 function raiseVendorComplaintPick(id){
@@ -1597,6 +1624,8 @@ function complaintFiltered(){
   if(state.filter==="mail-replied")list=list.filter(c=>c.status==="open"&&c.mailStatus==="isp_replied");
   if(state.filter==="sla")list=list.filter(c=>c.status==="open"&&(now-new Date(c.raisedAt).getTime())>slaMs);
   if(q)list=list.filter(c=>{
+    const code=storeCodeQuery(q);
+    if(code)return displaySiteCode(c.site)===code;
     const hay=(c.ticket+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
     return hay.includes(q);
   });
@@ -1768,7 +1797,7 @@ function confirmDeleteCircuit(){
 async function raiseComplaint(id,issueType){
   try{
     const {complaint}=await api("/api/complaints",{method:"POST",body:{circuitId:id,issueType}});
-    await refresh();
+    rememberComplaint(complaint,id,"circuit");
     openComplaint(complaint.id);
     toast("Complaint logged — "+complaint.ticket,"ok");
   }catch(e){toast("Could not raise complaint: "+e.message,"err");}
@@ -1782,8 +1811,15 @@ function raiseComplaintPick(id){
   openModal("mHist");
 }
 function openNewComplaintPick(){
-  const choices=state.circuits.filter(isLive);
-  if(!choices.length){toast("Add an active circuit first","err");return;}
+  let choices=state.circuits.filter(isLive);
+  const code=storeCodeQuery(state.q);
+  if(code)choices=choices.filter(c=>displaySiteCode(c.site)===code);
+  else if(state.q.trim()){
+    const q=state.q.trim().toLowerCase();
+    choices=choices.filter(c=>(c.site+" "+c.isp+" "+(c.accountId||"")).toLowerCase().includes(q));
+  }
+  if(!choices.length){toast("No active circuit matches that store","err");return;}
+  if(choices.length>30){toast("Search a store code such as LKST464, then log the complaint","err");return;}
   if(choices.length===1)return raiseComplaintPick(choices[0].id);
   $("mHist-t").textContent="Log a complaint";
   $("mHist-sub").textContent="Which circuit?";
@@ -1980,6 +2016,7 @@ async function loadComplaintMailDefaults(id){
   const q=phase==="followup"?"?reply=1":"";
   try{
     const defaults=await api("/api/mail/defaults/"+id+q);
+    if(state.complaintId!==id)return;
     applyMailDefaults(defaults);
     applyMailComposeLock(cmp,defaults.composePhase||phase);
   }catch{
@@ -2044,21 +2081,25 @@ async function openComplaint(id){
   if(resBtn){resBtn.hidden=!canWrite()||cmp.status!=="open";}
   const delBtn=$("drawer-delete-complaint");
   if(delBtn)delBtn.hidden=!isAdmin();
-  await loadComplaintMailDefaults(id);
-  if(cmp.mailCc)mergeCcInput(parseCcInput(cmp.mailCc));
-  mergeEscalationIntoCcField(c,a,cmp);
   const escBtn=$("mComp-esc");
   const escEmail=c?.escalationEmail||a?.escalationEmail||vendorEscalationForComplaint(cmp);
   if(escBtn){escBtn.hidden=!showMail||!escEmail;}
-  renderCcPick();
-  const e=readEmailInputs();
   $("mComp-note").value=cmp.notes||"";
   $("mComp-result").innerHTML="";
   const followNow=mailComposePhase(cmp)==="followup";
   $("mComp-send").hidden=!showMail||followNow;
   $("mComp-tmplPanel").hidden=!showMail||followNow;
-  updateSendButtonState();
   $("mComp-sync").hidden=!canWrite();
+  const seed=a||c;
+  if(seed){
+    const local=emailFor(seed,cmp);
+    applyMailDefaults({to:local.to,cc:local.cc,subject:local.subject,body:local.body,templateKey:state.mailTemplateKey||"link_down",templates:state.mailTemplates});
+  }
+  if(cmp.mailCc)mergeCcInput(parseCcInput(cmp.mailCc));
+  mergeEscalationIntoCcField(c,a,cmp);
+  renderCcPick();
+  updateSendButtonState();
+  const e=readEmailInputs();
   $("mComp-mailto").href="mailto:"+encodeURIComponent(e.to.join(","))+(e.cc.length?"?cc="+encodeURIComponent(e.cc.join(","))+"&":"?")+"subject="+encodeURIComponent(e.subject)+"&body="+encodeURIComponent(e.body);
   $("mComp-trail").innerHTML='<div class="loading"><span class="spinner"></span>Loading trail…</div>';
   $("mComp-trailHint").textContent=mailComposePhase(cmp)==="followup"
@@ -2066,6 +2107,7 @@ async function openComplaint(id){
     :"Nothing has been sent yet.";
   openComplaintDrawer();
   loadTrail(cmp.id);
+  loadComplaintMailDefaults(id);
 }
 async function loadTrail(id){
   try{
