@@ -541,14 +541,14 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <div class="field"><label for="i-acct">Account / circuit ID</label><input id="i-acct"></div>
         <div class="field"><label for="i-plan">Plan</label><input id="i-plan" placeholder="ILL 100 Mbps"></div>
         <div class="field"><label for="i-bw">Bandwidth (Mbps)</label><input id="i-bw" type="number" min="1"></div>
-        <div class="field"><label for="i-email">ISP support email *</label><input id="i-email" type="email" required placeholder="noc@isp.com"></div>
+        <div class="field"><label for="i-email">ISP support email *</label><input id="i-email" type="text" required placeholder="noc@isp.com — comma-separated OK"></div>
         <div class="field"><label for="i-phone">Support phone</label><input id="i-phone"></div>
-        <div class="field"><label for="i-esc">Escalation email</label><input id="i-esc" type="email"></div>
+        <div class="field"><label for="i-esc">Escalation email</label><input id="i-esc" type="text" placeholder="Comma-separated"></div>
         <div class="field wide hint">Auto-alert email <b>From</b> (shown to ISP). Leave blank to use global SMTP sender from Settings.</div>
         <div class="field"><label for="i-from-name">Mail from name</label><input id="i-from-name" placeholder="Network Operations"></div>
         <div class="field"><label for="i-from-email">Mail from email</label><input id="i-from-email" type="email" placeholder="netsoc@company.com"></div>
         <div class="field wide"><label for="i-address">Address</label><textarea id="i-address"></textarea></div>
-        <div class="field"><label for="i-sitemail">Site mail ID</label><input id="i-sitemail" type="email"></div>
+        <div class="field"><label for="i-sitemail">Site mail ID</label><input id="i-sitemail" type="text" placeholder="Comma-separated OK"></div>
         <div class="field"><label for="i-smname">SM name</label><input id="i-smname"></div>
         <div class="field"><label for="i-smphone">SM number</label><input id="i-smphone"></div>
         <div class="field wide"><label for="i-notes">Notes</label><textarea id="i-notes"></textarea></div>
@@ -586,8 +586,8 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <input type="hidden" id="v-id">
       <div class="fgrid">
         <div class="field wide"><label for="v-name">Vendor name *</label><input id="v-name" required placeholder="e.g. Netsol, Spectra MSP"></div>
-        <div class="field"><label for="v-email">Complaint / NOC email *</label><input id="v-email" type="email" required placeholder="noc@vendor.com"></div>
-        <div class="field"><label for="v-esc">Escalation email</label><input id="v-esc" type="email" placeholder="escalation@vendor.com"></div>
+        <div class="field"><label for="v-email">Complaint / NOC email *</label><input id="v-email" type="text" required placeholder="noc@vendor.com — comma-separated OK"></div>
+        <div class="field"><label for="v-esc">Escalation email</label><input id="v-esc" type="text" placeholder="priyan@vendor.com, ganesh@vendor.com"></div>
         <div class="field"><label for="v-phone">Support phone</label><input id="v-phone" placeholder="+91 …"></div>
         <div class="field"><label for="v-am">Account manager</label><input id="v-am" placeholder="Name"></div>
         <div class="field wide"><label for="v-portal">Portal / ticket URL</label><input id="v-portal" placeholder="https://…"></div>
