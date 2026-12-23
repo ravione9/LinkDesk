@@ -17,6 +17,15 @@ async function vendorForComplaint(store, { circuit, vendorAsset, vendor }) {
   return null;
 }
 
+async function configuredSender(store) {
+  const smtpCfg = await settings.getSmtpConfig(store);
+  const name = String(smtpCfg.fromName || '').trim();
+  const smtpFrom = String(smtpCfg.fromEmail || '').trim();
+  if (smtpFrom) return { name, email: smtpFrom };
+  const boxes = await gmailApi.listMailboxes(store);
+  return { name, email: String(boxes[0]?.email || '').trim() };
+}
+
 module.exports = function mountMail(app, store, { requireUser, canWrite }) {
   app.get('/api/mail/status', requireUser, async (req, res) => {
     const smtpCfg = await settings.getSmtpConfig(store);
@@ -41,7 +50,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const vendor = await vendorForComplaint(store, { circuit, vendorAsset });
     const defaultCc = await settings.getDefaultCcList(store);
     const templateKey = resolveTemplateKey(complaint.issueType, req.query.template);
-    const sender = { name: req.user?.name || '', email: req.user?.email || '' };
+    const sender = await configuredSender(store);
     let replyMode = req.query.reply === '0' ? false : (req.query.reply === '1' ? true : undefined);
     if (initialMailAlreadySent(complaint)) {
       if (req.query.reply === '0') {
@@ -60,7 +69,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const vendorAsset = complaint.vendorAssetId ? await store.getVendorAsset(complaint.vendorAssetId) : null;
     const vendor = await vendorForComplaint(store, { circuit, vendorAsset });
     const defaultCc = await settings.getDefaultCcList(store);
-    const sender = { name: req.user?.name || '', email: req.user?.email || '' };
+    const sender = await configuredSender(store);
     const templateKey = resolveTemplateKey(complaint.issueType, req.body?.templateKey);
     let replyMode = req.body?.replyMode === false ? false : (req.body?.replyMode === true ? true : undefined);
     const alreadySent = initialMailAlreadySent(complaint);
@@ -91,11 +100,13 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     if (ops.bccGmailOnSend) {
       bcc = uniqueEmails([(await gmailApi.listMailboxes(store)).map((b) => b.email)]);
     }
-    const from = sender.email ? { name: sender.name || sender.email, email: sender.email } : undefined;
-    const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body, from });
+    const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body });
+    const fromAddr = sender.email
+      ? (sender.name ? `${sender.name} <${sender.email}>` : sender.email)
+      : 'LinkDesk';
     await store.upsertMessages(complaint.id, [{
       gmailMessageId: `smtp-${String(sent.messageId || Date.now()).replace(/[<>]/g, '').slice(0, 48)}`,
-      fromAddr: sender.email ? `${sender.name || sender.email} <${sender.email}>` : 'LinkDesk',
+      fromAddr,
       toAddr: to.join(', '),
       ccAddr: cc.join(', '),
       subject,
@@ -129,7 +140,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     const vendorAsset = complaint.vendorAssetId ? await store.getVendorAsset(complaint.vendorAssetId) : null;
     const vendor = await vendorForComplaint(store, { circuit, vendorAsset });
     const defaultCc = await settings.getDefaultCcList(store);
-    const sender = { name: req.user?.name || '', email: req.user?.email || '' };
+    const sender = await configuredSender(store);
     const templateKey = resolveTemplateKey(complaint.issueType, req.body?.templateKey);
     let replyMode = req.body?.replyMode === false ? false : (req.body?.replyMode === true ? true : undefined);
     const alreadySent = initialMailAlreadySent(complaint);
@@ -154,12 +165,16 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     if (!subject) return res.status(400).json({ error: 'Subject is required' });
     if (!to.length) return res.status(400).json({ error: 'At least one To address is required' });
 
+    const mailboxEmail = sender.email || req.body?.fromMailbox;
     const draft = await gmailApi.createDraft(store, {
-      to, cc, subject, body, from: sender
-    }, { mailboxEmail: req.body?.fromMailbox });
+      to, cc, subject, body, from: sender.email ? sender : { email: mailboxEmail }
+    }, { mailboxEmail });
+    const draftFrom = sender.email
+      ? (sender.name ? `${sender.name} <${sender.email}>` : sender.email)
+      : (draft.mailbox || 'Gmail');
     await store.upsertMessages(complaint.id, [{
       gmailMessageId: `draft-${draft.draftId || Date.now()}`.slice(0, 64),
-      fromAddr: sender.email ? `${sender.name || sender.email} <${sender.email}>` : draft.mailbox || 'Gmail',
+      fromAddr: draftFrom,
       toAddr: to.join(', '),
       ccAddr: cc.join(', '),
       subject,

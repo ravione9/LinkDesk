@@ -1842,11 +1842,11 @@ function emailFor(c,cmp){
   return{to:(c?.supportEmail||"").split(/[,;\s]+/).filter(Boolean),cc:(c?.escalationEmail||"").split(/[,;\s]+/).filter(Boolean),subject,body};
 }
 function formatMailFrom(defaults){
-  const fe=defaults?.fromEmail||state.user?.email||"";
-  const fn=defaults?.fromName||state.user?.name||"";
+  const fe=defaults?.fromEmail||state.mail?.fromEmail||"";
+  const fn=defaults?.fromName||state.mail?.fromName||"";
   if(fe&&fn)return `${fn} <${fe}>`;
   if(fe)return fe;
-  return state.mail?.fromEmail?"SMTP default ("+state.mail.fromEmail+")":"Configure SMTP in Settings";
+  return "Set the From email in Settings → SMTP";
 }
 function applyMailDefaults(defaults){
   const fromEl=$("mComp-from");
@@ -2093,7 +2093,7 @@ async function openComplaint(id){
   const seed=a||c;
   if(seed){
     const local=emailFor(seed,cmp);
-    applyMailDefaults({to:local.to,cc:local.cc,subject:local.subject,body:local.body,templateKey:state.mailTemplateKey||"link_down",templates:state.mailTemplates});
+    applyMailDefaults({to:local.to,cc:local.cc,subject:local.subject,body:local.body,templateKey:state.mailTemplateKey||"link_down",templates:state.mailTemplates,fromEmail:state.mail?.fromEmail||"",fromName:state.mail?.fromName||""});
   }
   if(cmp.mailCc)mergeCcInput(parseCcInput(cmp.mailCc));
   mergeEscalationIntoCcField(c,a,cmp);

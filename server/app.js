@@ -59,7 +59,7 @@ function createApp({ store, sessionMw }) {
       res.status(304);
       return res.end();
     }
-    const [complaints, circuits, vendors, vendorAssets, illLinks, ops, mailboxes, gmailEmail, smtpConfigured, gmailConfigured, defaultCc, ccDirectory] = await Promise.all([
+    const [complaints, circuits, vendors, vendorAssets, illLinks, ops, mailboxes, gmailEmail, smtpConfigured, gmailConfigured, defaultCc, ccDirectory, smtpCfg] = await Promise.all([
       store.listComplaints(),
       store.listCircuits(),
       store.listVendors(),
@@ -71,7 +71,8 @@ function createApp({ store, sessionMw }) {
       settings.isSmtpConfigured(store),
       settings.isGmailConfigured(store),
       settings.getDefaultCcList(store),
-      settings.getCcDirectory(store)
+      settings.getCcDirectory(store),
+      settings.getSmtpConfig(store)
     ]);
     if (typeof res.setHeader === 'function') {
       if (tag) res.setHeader('ETag', tag);
@@ -90,6 +91,8 @@ function createApp({ store, sessionMw }) {
       mail: {
         smtpConfigured,
         gmailConnected: !!mailboxes.length,
+        fromEmail: smtpCfg.fromEmail || mailboxes[0]?.email || null,
+        fromName: smtpCfg.fromName || '',
         defaultCc,
         ccDirectory
       },

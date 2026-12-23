@@ -863,14 +863,15 @@ test('mail: sends complaint via SMTP with ticket in subject', async () => {
   assert.match(mailText, /LinkDesk-Track-ID/);
   assert.equal((mailText.match(/LinkDesk-Track-ID/g) || []).length, 1);
   assert.match(lastSmtpMail.to, /care@airtel\.example/);
-  assert.match(lastSmtpMail.from, /admin@test\.com/);
+  assert.match(lastSmtpMail.from, /ops@lenskart\.com/);
+  assert.doesNotMatch(lastSmtpMail.from, /admin@test\.com/);
   const updated = await store.getComplaint(res.body.complaint.id);
   assert.equal(updated.mailStatus, 'awaiting_isp');
   const trail = await call(app, 'GET', `/api/complaints/${res.body.complaint.id}/messages`, { session });
   assert.equal(trail.res.body.messages.length, 1);
   assert.match(trail.res.body.messages[0].body, /LinkDesk-Track-ID/);
   assert.match(trail.res.body.messages[0].subject, /Internet down/);
-  assert.match(updated.mailActivity || '', /from admin@test\.com/);
+  assert.match(updated.mailActivity || '', /from ops@lenskart\.com/);
 });
 
 test('settings: Gmail service account mode stores mailboxes', async () => {
@@ -1000,7 +1001,7 @@ test('mail: messages include the first sent email even if it was not stored', as
   assert.match(trail.res.body.messages[0].body, /LinkDesk-Track-ID/);
 });
 
-test('mail: follow-up defaults after ISP replied use Re: and operator signature', async () => {
+test('mail: follow-up defaults after ISP replied use Re: and the configured mailbox', async () => {
   const { app, store } = await setup();
   await configureSmtp(store);
   const session = await login(app, 'op@test.com');
@@ -1017,8 +1018,10 @@ test('mail: follow-up defaults after ISP replied use Re: and operator signature'
   assert.equal(def.res.statusCode, 200);
   assert.equal(def.res.body.isReply, true);
   assert.match(def.res.body.subject, /^Re:/i);
-  assert.match(def.res.body.body, /Op/);
-  assert.equal(def.res.body.fromEmail, 'op@test.com');
+  assert.match(def.res.body.body, /Network Ops/);
+  assert.doesNotMatch(def.res.body.body, /\nOp\n/);
+  assert.equal(def.res.body.fromEmail, 'ops@lenskart.com');
+  assert.equal(def.res.body.fromName, 'Network Ops');
 });
 
 test('store: ISO mail timestamps convert to Date for MySQL', () => {
