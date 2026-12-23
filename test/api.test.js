@@ -155,13 +155,15 @@ function makeRes() {
     statusCode: 200,
     body: null,
     status(c) { this.statusCode = c; return this; },
+    setHeader() { return this; },
+    end() { return this; },
     json(o) { this.body = o; return this; },
     send(body) { this.body = body; return this; },
     redirect(u) { this.redirected = u; this.statusCode = 302; return this; }
   };
 }
 
-async function call(app, method, path, { body, session } = {}) {
+async function call(app, method, path, { body, session, headers } = {}) {
   let pathOnly = path;
   const qIdx = path.indexOf('?');
   const query = {};
@@ -175,7 +177,7 @@ async function call(app, method, path, { body, session } = {}) {
       query[decodeURIComponent(k)] = decodeURIComponent(v);
     }
   }
-  const req = { method, path: pathOnly, body: body || {}, session: session || {}, params: {}, query, headers: {} };
+  const req = { method, path: pathOnly, body: body || {}, session: session || {}, params: {}, query, headers: headers || {} };
   for (const r of app.routes.filter((x) => x.method === 'USE' && x.path === '*' && x.handlers[0].length !== 4)) {
     let nextCalled = false;
     await r.handlers[0](req, makeRes(), () => { nextCalled = true; });
@@ -190,6 +192,7 @@ async function call(app, method, path, { body, session } = {}) {
   const json = res.json.bind(res);
   const redirect = res.redirect.bind(res);
   res.json = (o) => { json(o); finished(); return res; };
+  res.end = () => { finished(); return res; };
   res.redirect = (u) => { redirect(u); finished(); return res; };
   const handlers = found.route.handlers;
   let i = 0;
@@ -243,6 +246,19 @@ test('auth: bootstrap requires a session', async () => {
   const { app } = await setup();
   const { res } = await call(app, 'GET', '/api/bootstrap');
   assert.equal(res.statusCode, 401);
+});
+
+test('bootstrap: repeat poll is not modified when inventory is unchanged', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const first = await call(app, 'GET', '/api/bootstrap', { session });
+  assert.equal(first.res.statusCode, 200);
+  assert.ok(first.res.body.rev);
+  const second = await call(app, 'GET', '/api/bootstrap', {
+    session,
+    headers: { 'if-none-match': `"${first.res.body.rev}"` }
+  });
+  assert.equal(second.res.statusCode, 304);
 });
 
 test('auth: local login rejects wrong password and accepts correct one', async () => {

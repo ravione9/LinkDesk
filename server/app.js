@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 const express = require('express');
 const auth = require('./auth');
 const gmailApi = require('./gmail');
@@ -25,6 +26,24 @@ function createApp({ store, sessionMw }) {
     next();
   });
   app.use(express.json({ limit: '3mb' }));
+  app.use((req, res, next) => {
+    const accept = String(req.headers['accept-encoding'] || '');
+    if (!/\bgzip\b/.test(accept) || typeof res.json !== 'function' || typeof res.setHeader !== 'function') return next();
+    const orig = res.json.bind(res);
+    res.json = (body) => {
+      let payload;
+      try { payload = Buffer.from(JSON.stringify(body)); } catch (e) { return orig(body); }
+      if (payload.length < 4096) return orig(body);
+      zlib.gzip(payload, (err, gz) => {
+        if (err) return orig(body);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(gz);
+      });
+    };
+    next();
+  });
   app.use(sessionMw || ((req, res, next) => next()));
   app.use(async (req, res, next) => {
     try {
@@ -34,13 +53,32 @@ function createApp({ store, sessionMw }) {
   });
 
   app.get('/api/bootstrap', auth.requireUser, async (req, res) => {
-    const complaints = await store.listComplaints();
-    const circuits = await store.listCircuits();
-    const vendors = await store.listVendors();
-    const vendorAssets = await store.listVendorAssets();
-    const illLinks = await store.listIllLinks();
-    const ops = await settings.getOpsConfig(store);
+    const rev = typeof store.dataRevision === 'function' ? String(await store.dataRevision() || '') : '';
+    const tag = rev ? `"${rev}"` : '';
+    if (tag && req.headers['if-none-match'] === tag) {
+      res.status(304);
+      return res.end();
+    }
+    const [complaints, circuits, vendors, vendorAssets, illLinks, ops, mailboxes, gmailEmail, smtpConfigured, gmailConfigured, defaultCc, ccDirectory] = await Promise.all([
+      store.listComplaints(),
+      store.listCircuits(),
+      store.listVendors(),
+      store.listVendorAssets(),
+      store.listIllLinks(),
+      settings.getOpsConfig(store),
+      gmailApi.listMailboxes(store),
+      store.getSetting('gmailEmail'),
+      settings.isSmtpConfigured(store),
+      settings.isGmailConfigured(store),
+      settings.getDefaultCcList(store),
+      settings.getCcDirectory(store)
+    ]);
+    if (typeof res.setHeader === 'function') {
+      if (tag) res.setHeader('ETag', tag);
+      res.setHeader('Cache-Control', 'no-store');
+    }
     res.json({
+      rev,
       user: req.user,
       circuits,
       vendors,
@@ -50,16 +88,16 @@ function createApp({ store, sessionMw }) {
       ops,
       analytics: computeOverview(complaints, circuits, ops),
       mail: {
-        smtpConfigured: await settings.isSmtpConfigured(store),
-        gmailConnected: !!(await gmailApi.listMailboxes(store)).length,
-        defaultCc: await settings.getDefaultCcList(store),
-        ccDirectory: await settings.getCcDirectory(store)
+        smtpConfigured,
+        gmailConnected: !!mailboxes.length,
+        defaultCc,
+        ccDirectory
       },
       gmail: {
-        configured: await settings.isGmailConfigured(store),
-        connected: !!(await gmailApi.listMailboxes(store)).length,
-        email: (await store.getSetting('gmailEmail')) || null,
-        mailboxes: (await gmailApi.listMailboxes(store)).map((b) => b.email),
+        configured: gmailConfigured,
+        connected: !!mailboxes.length,
+        email: gmailEmail || null,
+        mailboxes: mailboxes.map((b) => b.email),
         autoSyncIntervalMs: GMAIL_POLL_MS > 0 ? GMAIL_POLL_MS : null
       }
     });

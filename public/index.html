@@ -385,7 +385,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <button id="tab-complaints" role="tab" aria-selected="false" onclick="setTab('complaints')">Complaints <span class="n" id="openBadge" hidden></span></button>
         <button id="tab-maillog" role="tab" aria-selected="false" onclick="setTab('maillog')">Mail log</button>
       </div>
-      <div class="search" id="circuitSearch"><input id="q" type="search" placeholder="Search site, ISP, account, SM…" aria-label="Search circuits" oninput="state.q=this.value;state.circuitPage=1;renderCircuits()"></div>
+      <div class="search" id="circuitSearch"><input id="q" type="search" placeholder="Search site, ISP, account, SM…" aria-label="Search circuits" oninput="onCircuitSearch(this.value)"></div>
       <div class="search" id="illSearch" style="display:none"><input id="qi" type="search" placeholder="Search ILL site, ISP, ping host…" aria-label="Search ILL links" oninput="state.iq=this.value;state.illPage=1;renderIll()"></div>
       <div class="filters" id="circuitToolbar" style="margin:0;display:none">
         <button class="btn sm" data-cf="all" aria-pressed="true" type="button" onclick="setCircuitFilter('all')">All</button>
@@ -767,7 +767,7 @@ function loadSavedTab(){
   return "overview";
 }
 function saveTab(t){try{if(VALID_TABS.has(t))localStorage.setItem(TAB_STORAGE_KEY,t);}catch(e){}}
-const state={user:null,circuits:[],vendors:[],vendorAssets:[],illLinks:[],complaints:[],mail:{},gmail:{},ops:{slaTargetHours:4,bccGmailOnSend:true},analytics:null,config:{},integrationSettings:null,tab:loadSavedTab(),q:"",iq:"",vq:"",cq:"",filter:"all",circuitFilter:"all",illFilter:"all",vendorFilter:"all",circuitPage:1,circuitPageSize:100,illPage:1,illPageSize:100,vendorPage:1,vendorPageSize:100,complaintId:null,mailTemplateKey:null,mailTemplates:[],suggestedBaseUrl:null,lastRefresh:null,settingsTab:"general"};
+const state={user:null,circuits:[],vendors:[],vendorAssets:[],illLinks:[],complaints:[],mail:{},gmail:{},ops:{slaTargetHours:4,bccGmailOnSend:true},analytics:null,config:{},integrationSettings:null,tab:loadSavedTab(),q:"",iq:"",vq:"",cq:"",filter:"all",circuitFilter:"all",illFilter:"all",vendorFilter:"all",circuitPage:1,circuitPageSize:100,illPage:1,illPageSize:100,vendorPage:1,vendorPageSize:100,complaintId:null,dataRev:"",mailTemplateKey:null,mailTemplates:[],suggestedBaseUrl:null,lastRefresh:null,settingsTab:"general"};
 function userInitials(u){const n=String(u?.name||u?.email||"?").trim();const p=n.split(/\s+/);return p.length>=2?(p[0][0]+p[p.length-1][0]).toUpperCase():n.slice(0,2).toUpperCase();}
 function initTheme(){const s=localStorage.getItem("linkdesk-theme");if(s)document.documentElement.setAttribute("data-theme",s);}
 function toggleTheme(){const cur=document.documentElement.getAttribute("data-theme");const prefers=window.matchMedia("(prefers-color-scheme:dark)").matches;const isDark=cur==="dark"||(cur!=="light"&&prefers);const next=isDark?"light":"dark";document.documentElement.setAttribute("data-theme",next);localStorage.setItem("linkdesk-theme",next);}
@@ -919,11 +919,12 @@ async function deleteComplaint(id){
 async function api(path,opts={}){
   let res;
   try{
-    res=await fetch(path,{method:opts.method||"GET",headers:{"Content-Type":"application/json"},body:opts.body?JSON.stringify(opts.body):undefined});
+    res=await fetch(path,{method:opts.method||"GET",headers:{"Content-Type":"application/json",...(opts.headers||{})},body:opts.body?JSON.stringify(opts.body):undefined});
   }catch(net){
     const msg=net?.message||"Network error";
     throw new Error(msg==="Failed to fetch"?"Lost connection to the server (it may be restarting). Wait a few seconds and reload the page.":msg);
   }
+  if(res.status===304)return null;
   const data=await res.json().catch(()=>({}));
   const setupPaths=["/api/setup/status","/api/setup"];
   if(res.status===401&&!setupPaths.includes(path)&&path!=="/api/auth/login"){showLogin();throw new Error("auth");}
@@ -989,7 +990,7 @@ async function logout(){await api("/api/auth/logout",{method:"POST"}).catch(()=>
 /* ── app shell ── */
 let pollTimer=null;
 let lastCircuitPaintAt=0;
-const POLL_MS=10000;
+const POLL_MS=20000;
 /** Circuits inventory is large — avoid rebuilding the table every poll. */
 const CIRCUIT_TABLE_POLL_MS=45000;
 const MODAL_IDS=["mCircuit","mIll","mVendorCo","mVendorList","mMailReview","mHist","mIllTrace","mUsers"];
@@ -1024,7 +1025,14 @@ async function enterApp(){
   if(!pollTimer)pollTimer=setInterval(()=>{if(!document.hidden)refresh({fromPoll:true}).catch(()=>{});},POLL_MS);
 }
 async function refresh(opts={}){
-  const data=await api("/api/bootstrap");
+  const headers={};
+  if(opts.fromPoll&&state.dataRev)headers["If-None-Match"]=state.dataRev;
+  const data=await api("/api/bootstrap",{headers});
+  if(!data){
+    state.lastRefresh=new Date();
+    return;
+  }
+  state.dataRev=data.rev?`"${data.rev}"`:"";
   state.user=data.user;state.circuits=data.circuits;state.vendors=data.vendors||[];state.vendorAssets=data.vendorAssets||[];state.illLinks=data.illLinks||[];
   state.complaints=data.complaints;state.mail=data.mail||{};state.gmail=data.gmail;
   state.ops=data.ops||state.ops;state.analytics=data.analytics||null;
@@ -1071,6 +1079,12 @@ function setCircuitFormTab(t){
   $("circuitPane-site").hidden=t!=="site";
 }
 function setFilter(f){state.filter=f;document.querySelectorAll("#cFilters [data-f]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.f===f)));renderComplaints();}
+let circuitSearchTimer=null;
+function onCircuitSearch(v){
+  state.q=v;state.circuitPage=1;
+  clearTimeout(circuitSearchTimer);
+  circuitSearchTimer=setTimeout(()=>renderCircuits(),120);
+}
 function setCircuitFilter(f){state.circuitFilter=f;state.circuitPage=1;document.querySelectorAll("#circuitToolbar [data-cf]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.cf===f)));renderCircuits();}
 function setCircuitPage(p){state.circuitPage=Math.max(1,p);renderCircuits();}
 function setCircuitPageSize(n){state.circuitPageSize=Math.max(25,Math.min(500,Number(n)||100));state.circuitPage=1;renderCircuits();}

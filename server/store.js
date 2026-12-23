@@ -157,6 +157,26 @@ const store = {
   async deleteUser(id) { await query('DELETE FROM users WHERE id = ?', [id]); },
 
   // circuits
+  async dataRevision() {
+    const rows = await query(`SELECT CONCAT_WS('|',
+      (SELECT COUNT(*) FROM circuits),
+      (SELECT IFNULL(DATE_FORMAT(MAX(updatedAt), '%Y-%m-%d %H:%i:%s'), '') FROM circuits),
+      (SELECT COUNT(*) FROM vendor_assets),
+      (SELECT IFNULL(DATE_FORMAT(MAX(updatedAt), '%Y-%m-%d %H:%i:%s'), '') FROM vendor_assets),
+      (SELECT COUNT(*) FROM vendors),
+      (SELECT IFNULL(DATE_FORMAT(MAX(updatedAt), '%Y-%m-%d %H:%i:%s'), '') FROM vendors),
+      (SELECT COUNT(*) FROM complaints),
+      (SELECT IFNULL(DATE_FORMAT(MAX(raisedAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
+      (SELECT IFNULL(DATE_FORMAT(MAX(resolvedAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
+      (SELECT IFNULL(DATE_FORMAT(MAX(lastMailAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
+      (SELECT IFNULL(DATE_FORMAT(MAX(gmailSyncedAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
+      (SELECT COUNT(*) FROM ill_links),
+      (SELECT IFNULL(SUM(lastPingOk = 0), 0) FROM ill_links),
+      (SELECT IFNULL(DATE_FORMAT(MAX(downSince), '%Y-%m-%d %H:%i:%s'), '') FROM ill_links),
+      (SELECT IFNULL(DATE_FORMAT(MAX(alertSentAt), '%Y-%m-%d %H:%i:%s'), '') FROM ill_links)
+    ) AS rev`);
+    return rows[0]?.rev || '';
+  },
   async listCircuits() { return (await query('SELECT * FROM circuits ORDER BY site')).map(mapCircuit); },
   async getCircuit(id) { return mapCircuit(await query('SELECT * FROM circuits WHERE id = ? LIMIT 1', [id]).then((r) => r[0])); },
   async createCircuit(c) {

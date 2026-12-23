@@ -26,6 +26,10 @@ function makeStore() {
     },
     async deleteUser(id) { db.users = db.users.filter((x) => x.id !== Number(id)); },
 
+    async dataRevision() {
+      const mark = (rows) => rows.map((r) => [r.id, r.site, r.isp, r.status, r.mailStatus, r.downSince, r.active, r.updatedAt].join(',')).join(';');
+      return [db.circuits.length, mark(db.circuits), db.vendorAssets.length, mark(db.vendorAssets), db.complaints.length, mark(db.complaints), db.illLinks.length].join('|');
+    },
     async listCircuits() { return clone(sortBy(db.circuits, 'site')); },
     async getCircuit(id) { return clone(db.circuits.find((c) => c.id === id) || null); },
     async createCircuit(c) {
