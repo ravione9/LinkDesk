@@ -537,6 +537,36 @@ test('circuits: cleanup removes SD-WAN rows whose name is a support email', asyn
   assert.match(left[0].supportEmail, /orientindia/);
 });
 
+test('circuits: cleanup merges a blank-account copy of the same SD-WAN service', async () => {
+  const { app, store } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const vendor = await store.createVendor({ id: 'v-athena-4719', name: 'Athena' });
+  await store.createVendorAsset({
+    id: 'a-single', vendorId: vendor.id, site: 'LKST4719', category: 'managed_link',
+    label: 'Single link', vendorRef: 'Single link', plan: 'SDWAN',
+    siteEmail: 'nanachiloda.ahmedabad@fos.lenskart.in',
+    supportEmail: 'support-lenskart@orientindia.net, ganesh@orientindia.net'
+  });
+  await store.createVendorAsset({
+    id: 'a-shadow', vendorId: vendor.id, site: 'LKST4719', category: 'managed_link',
+    label: 'Single link', vendorRef: '', plan: 'SDWAN',
+    supportEmail: 'support-lenskart@orientindia.net'
+  });
+  await store.createCircuit({
+    id: 'c-sim', site: 'LKST4719', isp: 'AIRTEL', accountId: '6232940875', linkType: 'SIM', notes: ''
+  });
+  const cleaned = await call(app, 'POST', '/api/circuits/cleanup-email-isp', { session });
+  assert.equal(cleaned.res.statusCode, 200);
+  assert.equal(cleaned.res.body.vendorDupes, 1);
+  const assets = (await store.listVendorAssets()).filter((a) => a.site === 'LKST4719');
+  assert.equal(assets.length, 1);
+  assert.equal(assets[0].vendorRef, 'Single link');
+  assert.match(assets[0].supportEmail, /ganesh@orientindia\.net/);
+  const circuits = (await store.listCircuits()).filter((c) => c.site === 'LKST4719');
+  assert.equal(circuits.length, 1);
+  assert.equal(circuits[0].isp, 'AIRTEL');
+});
+
 test('circuits: import clears field when CSV column is present but blank', async () => {
   const { app } = await setup();
   const session = await login(app, 'admin@test.com');

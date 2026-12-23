@@ -5,6 +5,31 @@ function isEmailVendorAsset(asset) {
   return isEmailBlob(asset?.label) || isEmailBlob(asset?.vendorRef);
 }
 
+function normToken(value) {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** Blank-account row that repeats the real service name, such as a second "Single link". */
+function isBlankRefShadow(shadow, keeper) {
+  if (String(shadow.vendorRef || '').trim()) return false;
+  const label = normToken(shadow.label);
+  if (!label) return true;
+  return label === normToken(keeper.label) || label === normToken(keeper.vendorRef);
+}
+
+function unionEmails(primary, extra) {
+  const items = [];
+  const seen = new Set();
+  for (const part of `${primary || ''},${extra || ''}`.split(/[,;\n]+/)) {
+    const email = part.trim();
+    const key = email.toLowerCase();
+    if (!email || seen.has(key)) continue;
+    seen.add(key);
+    items.push(email);
+  }
+  return items.join(', ');
+}
+
 /** Prefer the real SD-WAN/service row over a row whose name is a support-email list. */
 function findVendorAsset(assets, vendorId, payload) {
   const site = normSite(payload.site).toLowerCase();
@@ -37,6 +62,16 @@ async function dedupeVendorEmailAssets(store) {
   let deleted = 0;
   let fixed = 0;
   const complaints = await store.listComplaints();
+  async function dropAsset(row, keep) {
+    for (const complaint of complaints) {
+      if (complaint.vendorAssetId === row.id) {
+        await store.updateComplaint(complaint.id, { vendorAssetId: keep.id });
+        complaint.vendorAssetId = keep.id;
+      }
+    }
+    await store.deleteVendorAsset(row.id);
+    deleted += 1;
+  }
   for (const list of groups.values()) {
     const junk = list.filter(isEmailVendorAsset);
     const real = list.filter((a) => !isEmailVendorAsset(a));
@@ -53,16 +88,13 @@ async function dedupeVendorEmailAssets(store) {
         const mail = junk.find((j) => j.siteEmail)?.siteEmail;
         if (mail) patch.siteEmail = mail;
       }
-      if (Object.keys(patch).length) await store.updateVendorAsset(keep.id, patch);
-      for (const row of junk) {
-        for (const complaint of complaints) {
-          if (complaint.vendorAssetId === row.id) {
-            await store.updateComplaint(complaint.id, { vendorAssetId: keep.id });
-          }
-        }
-        await store.deleteVendorAsset(row.id);
-        deleted += 1;
+      const mergedSupport = unionEmails(keep.supportEmail, email);
+      if (mergedSupport && mergedSupport !== (keep.supportEmail || '')) patch.supportEmail = mergedSupport;
+      if (Object.keys(patch).length) {
+        await store.updateVendorAsset(keep.id, patch);
+        Object.assign(keep, patch);
       }
+      for (const row of junk) await dropAsset(row, keep);
     } else if (junk.length && !real.length) {
       for (const row of junk) {
         const email = isEmailBlob(row.label) ? row.label : row.vendorRef;
@@ -73,6 +105,25 @@ async function dedupeVendorEmailAssets(store) {
         });
         fixed += 1;
       }
+    }
+    const removed = new Set(junk.filter(() => real.length).map((row) => row.id));
+    const remain = list.filter((row) => !removed.has(row.id) && !isEmailVendorAsset(row));
+    const keepers = remain.filter((row) => String(row.vendorRef || '').trim());
+    for (const shadow of remain) {
+      if (String(shadow.vendorRef || '').trim()) continue;
+      const matches = keepers.filter((keeper) => isBlankRefShadow(shadow, keeper));
+      if (matches.length !== 1) continue;
+      const keep = matches[0];
+      const patch = {};
+      const mergedSupport = unionEmails(keep.supportEmail, shadow.supportEmail);
+      if (mergedSupport && mergedSupport !== (keep.supportEmail || '')) patch.supportEmail = mergedSupport;
+      if (!keep.address && shadow.address) patch.address = shadow.address;
+      if (!keep.siteEmail && shadow.siteEmail) patch.siteEmail = shadow.siteEmail;
+      if (Object.keys(patch).length) {
+        await store.updateVendorAsset(keep.id, patch);
+        Object.assign(keep, patch);
+      }
+      await dropAsset(shadow, keep);
     }
   }
   return { deleted, fixed };
