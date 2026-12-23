@@ -156,6 +156,7 @@ function makeRes() {
     body: null,
     status(c) { this.statusCode = c; return this; },
     json(o) { this.body = o; return this; },
+    send(body) { this.body = body; return this; },
     redirect(u) { this.redirected = u; this.statusCode = 302; return this; }
   };
 }
@@ -1014,7 +1015,17 @@ test('gmail: lenskart and dealskart replies are not an ISP reply', async () => {
 test('auth: OIDC login route redirects when configured', async () => {
   const { app, store } = await setup();
   await configureOidc(store);
-  const { res } = await call(app, 'GET', '/api/auth/oidc/login');
+  const { res, req } = await call(app, 'GET', '/api/auth/oidc/login');
   assert.equal(res.statusCode, 302);
   assert.equal(res.redirected, 'https://idp.example/auth');
+  assert.ok(req.session.oidc.state);
+  assert.ok(req.session.oidc.codeVerifier);
+});
+
+test('auth: OIDC callback shows the identity provider error', async () => {
+  const { app, store } = await setup();
+  await configureOidc(store);
+  const { res } = await call(app, 'GET', '/api/auth/oidc/callback?error=invalid_request&error_description=PKCE%20code_challenge%20required');
+  assert.equal(res.statusCode, 400);
+  assert.match(String(res.body), /PKCE code_challenge required/);
 });

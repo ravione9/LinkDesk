@@ -47,6 +47,19 @@ function requireRole(...roles) {
 }
 const canWrite = requireRole('admin', 'operator');
 
+function pkcePair() {
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  return { codeVerifier, codeChallenge };
+}
+
+function saveSession(req) {
+  return new Promise((resolve, reject) => {
+    if (!req.session || typeof req.session.save !== 'function') return resolve();
+    req.session.save((err) => (err ? reject(err) : resolve()));
+  });
+}
+
 function mountAuth(app, store) {
   const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
 
@@ -95,8 +108,16 @@ function mountAuth(app, store) {
       });
       const state = crypto.randomBytes(16).toString('hex');
       const nonce = crypto.randomBytes(16).toString('hex');
-      req.session.oidc = { state, nonce };
-      res.redirect(client.authorizationUrl({ scope: 'openid email profile', state, nonce }));
+      const { codeVerifier, codeChallenge } = pkcePair();
+      req.session.oidc = { state, nonce, codeVerifier };
+      await saveSession(req);
+      res.redirect(client.authorizationUrl({
+        scope: 'openid email profile',
+        state,
+        nonce,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256'
+      }));
     } catch (err) {
       res.status(500).send('SSO discovery failed: ' + err.message);
     }
@@ -104,6 +125,10 @@ function mountAuth(app, store) {
 
   app.get('/api/auth/oidc/callback', async (req, res) => {
     try {
+      if (req.query.error) {
+        const detail = req.query.error_description || req.query.error;
+        return res.status(400).send(`SSO sign-in was rejected by the identity provider: ${detail}`);
+      }
       const oidc = await settings.getOidcConfig(store);
       const redirectUri = settings.oidcRedirectUri(await settings.getBaseUrl(store));
       const { Issuer } = require('openid-client');
@@ -114,9 +139,22 @@ function mountAuth(app, store) {
         redirect_uris: [redirectUri],
         response_types: ['code']
       });
-      const pending = req.session.oidc || {};
-      const tokenSet = await client.callback(redirectUri, client.callbackParams(req),
-        { state: pending.state, nonce: pending.nonce });
+      const params = client.callbackParams(req);
+      if (params.error) {
+        const detail = params.error_description || params.error;
+        return res.status(400).send(`SSO sign-in was rejected by the identity provider: ${detail}`);
+      }
+      const pending = req.session.oidc;
+      if (!pending || !pending.state) {
+        const secure = await settings.getCookieSecure(store);
+        const hint = secure
+          ? ' This site is set to secure cookies. Open LinkDesk with HTTPS, or turn off Secure session cookies in Settings while you use HTTP.'
+          : ' Start sign-in again from the LinkDesk login page.';
+        return res.status(400).send(`SSO sign-in failed: the login session was not kept.${hint}`);
+      }
+      const checks = { state: pending.state, nonce: pending.nonce };
+      if (pending.codeVerifier) checks.code_verifier = pending.codeVerifier;
+      const tokenSet = await client.callback(redirectUri, params, checks);
       delete req.session.oidc;
       let claims = tokenSet.claims();
       if (!claims.email && tokenSet.access_token) {
