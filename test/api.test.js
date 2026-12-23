@@ -561,6 +561,74 @@ test('circuits: import clears field when CSV column is present but blank', async
   assert.equal(row.siteEmail, '');
 });
 
+test('circuits: add, update, inactivate, and delete keep one row per link', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const first = await newCircuit(app, session, { site: 'LKST77', accountId: '111', linkType: 'Fiber' });
+  assert.equal(first.active, true);
+  const dup = await call(app, 'POST', '/api/circuits', {
+    session,
+    body: { site: 'lkst 77', isp: 'Airtel', accountId: '111', linkType: 'Fiber', supportEmail: 'a@b.c' }
+  });
+  assert.equal(dup.res.statusCode, 409);
+  const second = await newCircuit(app, session, { site: 'LKST77', accountId: '222', linkType: 'Fiber' });
+  const clash = await call(app, 'PUT', `/api/circuits/${second.id}`, {
+    session,
+    body: { site: 'LKST77', isp: 'Airtel', accountId: '111', linkType: 'Fiber' }
+  });
+  assert.equal(clash.res.statusCode, 409);
+  const off = await call(app, 'PUT', `/api/circuits/${first.id}`, { session, body: { active: false } });
+  assert.equal(off.res.statusCode, 200);
+  assert.equal(off.res.body.circuit.active, false);
+  assert.equal(off.res.body.circuit.isp, 'Airtel');
+  const blocked = await call(app, 'POST', '/api/complaints', {
+    session, body: { circuitId: first.id, issueType: 'Link down' }
+  });
+  assert.equal(blocked.res.statusCode, 400);
+  const back = await call(app, 'PUT', `/api/circuits/${first.id}`, { session, body: { active: true } });
+  assert.equal(back.res.body.circuit.active, true);
+  const ticket = await call(app, 'POST', '/api/complaints', {
+    session, body: { circuitId: first.id, issueType: 'Slow speed' }
+  });
+  assert.equal(ticket.res.statusCode, 201);
+  const denied = await call(app, 'DELETE', `/api/circuits/${first.id}`, { session });
+  assert.equal(denied.res.statusCode, 409);
+  await call(app, 'PATCH', `/api/complaints/${ticket.res.body.complaint.id}`, {
+    session, body: { status: 'resolved' }
+  });
+  const removed = await call(app, 'DELETE', `/api/circuits/${first.id}`, { session });
+  assert.equal(removed.res.statusCode, 200);
+  const missing = await call(app, 'DELETE', `/api/circuits/${first.id}`, { session });
+  assert.equal(missing.res.statusCode, 404);
+  const only = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: { mode: 'create_only', rows: [{ site: 'LKST77', isp: 'Airtel', account_id: '222', link_type: 'Fiber' }] }
+  });
+  assert.equal(only.res.body.created, 0);
+  assert.equal(only.res.body.errors.length, 1);
+  const upd = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: { mode: 'upsert', rows: [{ site: 'LKST77', isp: 'Airtel', account_id: '222', link_type: 'Fiber', plan: 'Updated plan' }] }
+  });
+  assert.equal(upd.res.body.updated, 1);
+  assert.equal(upd.res.body.created, 0);
+  const inactiveImport = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      csvColumns: ['site', 'isp', 'account_id', 'link_type', 'active'],
+      rows: [{ site: 'LKST77', isp: 'Airtel', account_id: '222', link_type: 'Fiber', active: 'inactive' }]
+    }
+  });
+  assert.equal(inactiveImport.res.body.updated, 1);
+  assert.equal(inactiveImport.res.body.created, 0);
+  const row = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.find((c) => c.id === second.id);
+  assert.equal(row.active, false);
+  assert.equal(row.plan, 'Updated plan');
+  const stillOne = (await call(app, 'GET', '/api/circuits', { session })).res.body.circuits.filter((c) => c.site === 'LKST77');
+  assert.equal(stillOne.length, 1);
+});
+
 test('complaints: raising Link down creates ticket and marks circuit down', async () => {
   const { app, store } = await setup();
   const session = await login(app, 'op@test.com');

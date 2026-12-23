@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS circuits (
   escalationEmail VARCHAR(190) DEFAULT '',
   notes           TEXT,
   downSince       DATETIME NULL,
+  active          TINYINT(1) NOT NULL DEFAULT 1,
   createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS vendor_assets (
   escalationEmail VARCHAR(190) DEFAULT '',
   notes           TEXT,
   downSince       DATETIME NULL,
+  active          TINYINT(1) NOT NULL DEFAULT 1,
   createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_vendor_asset_site (site),

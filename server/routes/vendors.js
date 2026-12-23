@@ -1,9 +1,11 @@
 const crypto = require('crypto');
+const { parseActiveFlag } = require('../circuit-csv');
+const { normSite } = require('../circuit-match');
 
 const VENDOR_FIELDS = ['name', 'supportEmail', 'supportPhone', 'escalationEmail', 'accountManager', 'portalUrl', 'notes'];
 const ASSET_FIELDS = ['vendorId', 'site', 'address', 'siteEmail', 'smName', 'smPhone', 'category', 'label', 'quantity',
   'deviceBrand', 'deviceModel', 'deviceSerial', 'vendorRef', 'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone',
-  'escalationEmail', 'notes'];
+  'escalationEmail', 'notes', 'active'];
 const CATEGORIES = new Set(['managed_link', 'firewall', 'wifi', 'other']);
 
 const MAX = {
@@ -33,11 +35,21 @@ function pickAsset(body) {
     } else if (f === 'category') {
       const c = String(body[f] || 'managed_link');
       out[f] = CATEGORIES.has(c) ? c : 'other';
+    } else if (f === 'active') {
+      const flag = parseActiveFlag(body[f]);
+      if (flag === null) continue;
+      out[f] = flag;
+    } else if (f === 'site') {
+      out[f] = normSite(String(body[f] ?? '')).slice(0, MAX.site);
     } else {
       out[f] = String(body[f] ?? '').slice(0, MAX[f] || 500);
     }
   }
   return out;
+}
+
+function assetIdentity(a) {
+  return `${normSite(a.site).toLowerCase()}|${String(a.vendorId || '').trim()}|${String(a.vendorRef || '').trim().toLowerCase()}`;
 }
 
 function downIssue(issueType) {
@@ -83,6 +95,13 @@ module.exports = function mountVendors(app, store, { requireUser, canWrite, requ
     if (!data.site) return res.status(400).json({ error: 'Site is required' });
     const vendor = await store.getVendor(data.vendorId);
     if (!vendor) return res.status(400).json({ error: 'Vendor not found' });
+    const existing = await store.listVendorAssets();
+    const key = assetIdentity({ ...data, vendorId: data.vendorId });
+    const clash = existing.find((a) => assetIdentity(a) === key);
+    if (clash) {
+      const state = clash.active === false || clash.active === 0 ? 'inactive' : 'active';
+      return res.status(409).json({ error: `This vendor service already exists (${state}) for ${clash.site}. Edit that row instead of adding another.` });
+    }
     const asset = await store.createVendorAsset({
       id: crypto.randomUUID(),
       category: 'managed_link',
@@ -102,6 +121,11 @@ module.exports = function mountVendors(app, store, { requireUser, canWrite, requ
       const vendor = await store.getVendor(data.vendorId);
       if (!vendor) return res.status(400).json({ error: 'Vendor not found' });
     }
+    const next = { ...existing, ...data };
+    const clash = (await store.listVendorAssets()).find((a) => a.id !== existing.id && assetIdentity(a) === assetIdentity(next));
+    if (clash) {
+      return res.status(409).json({ error: `Another vendor service already uses this site and contract ref (${clash.site}).` });
+    }
     const vendorAsset = await store.updateVendorAsset(req.params.id, data);
     res.json({ vendorAsset });
   });
@@ -109,6 +133,12 @@ module.exports = function mountVendors(app, store, { requireUser, canWrite, requ
   app.delete('/api/vendor-assets/:id', requireUser, requireRole('admin'), async (req, res) => {
     const existing = await store.getVendorAsset(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Service not found' });
+    const open = await store.openComplaintsForVendorAsset(existing.id);
+    if (open.length) {
+      return res.status(409).json({
+        error: `This service has ${open.length} open complaint(s). Resolve them, or set Status to Inactive.`
+      });
+    }
     await store.deleteVendorAsset(req.params.id);
     res.json({ ok: true });
   });

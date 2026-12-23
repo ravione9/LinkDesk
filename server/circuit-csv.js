@@ -101,8 +101,21 @@ const HEADER_MAP = {
   device_model: 'deviceModel',
   device_serial: 'deviceSerial',
   vendor_ref: 'vendorRef',
-  'contract ref': 'vendorRef'
+  'contract ref': 'vendorRef',
+  active: 'active',
+  'link status': 'active',
+  'circuit status': 'active'
 };
+
+function parseActiveFlag(value) {
+  if (value === true || value === 1) return 1;
+  if (value === false || value === 0) return 0;
+  const t = String(value ?? '').trim().toLowerCase();
+  if (!t) return null;
+  if (['0', 'false', 'no', 'n', 'inactive', 'disabled', 'deactivated'].includes(t)) return 0;
+  if (['1', 'true', 'yes', 'y', 'active', 'enabled'].includes(t)) return 1;
+  return null;
+}
 
 function normHeader(h) {
   return String(h || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -115,6 +128,11 @@ function mapRowFields(row) {
   for (const [rawKey, val] of Object.entries(row)) {
     const key = HEADER_MAP[normHeader(rawKey)];
     if (!key || val === undefined || val === null) continue;
+    if (key === 'active') {
+      const flag = parseActiveFlag(val);
+      if (flag !== null) out.active = flag;
+      continue;
+    }
     const s = String(val).trim();
     if (!s) {
       if (!IDENTITY_KEYS.has(key)) out[key] = '';
@@ -216,7 +234,7 @@ function parseInventoryRow(row) {
   const vendorName = mapped.vendorName;
   if (vendorName) {
     const optional = ['address', 'siteEmail', 'smName', 'smPhone', 'deviceBrand', 'deviceModel', 'deviceSerial',
-      'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes'];
+      'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'active'];
     const sdwan = /sdwan/i.test(String(mapped.linkType || mapped.plan || ''));
     const label = mapped.serviceLabel || mapped.accountId || (sdwan ? (mapped.plan || 'SDWAN') : '');
     const data = {
@@ -262,7 +280,7 @@ const EXPORT_HEADERS = [
   'plan', 'bandwidth_mbps', 'ip_address', 'monthly_cost', 'renewal_date',
   'support_email', 'support_phone', 'escalation_email', 'notes',
   'vendor_name', 'service_category', 'service_label', 'link_count', 'device_brand', 'device_model',
-  'device_serial', 'vendor_ref'
+  'device_serial', 'vendor_ref', 'active'
 ];
 
 function circuitToExportRow(c) {
@@ -291,7 +309,8 @@ function circuitToExportRow(c) {
     device_brand: '',
     device_model: '',
     device_serial: '',
-    vendor_ref: ''
+    vendor_ref: '',
+    active: c.active === false || c.active === 0 ? '0' : '1'
   };
 }
 
@@ -313,7 +332,8 @@ function vendorAssetToExportRow(a) {
     supportEmail: a.supportEmail,
     supportPhone: a.supportPhone,
     escalationEmail: a.escalationEmail,
-    notes: a.notes
+    notes: a.notes,
+    active: a.active
   });
   return {
     ...base,
@@ -342,6 +362,6 @@ function apiFieldsFromCsvHeaders(headers) {
 }
 
 module.exports = {
-  rowToCircuit, parseInventoryRow, EXPORT_HEADERS, circuitToExportRow, vendorAssetToExportRow,
+  rowToCircuit, parseInventoryRow, EXPORT_HEADERS, circuitToExportRow, vendorAssetToExportRow, parseActiveFlag,
   exportRowValues, HEADER_MAP, apiFieldsFromCsvHeaders
 };

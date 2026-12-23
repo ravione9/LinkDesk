@@ -391,6 +391,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <button class="btn sm" data-cf="all" aria-pressed="true" type="button" onclick="setCircuitFilter('all')">All</button>
         <button class="btn sm" data-cf="down" aria-pressed="false" type="button" onclick="setCircuitFilter('down')">Down only</button>
         <button class="btn sm" data-cf="up" aria-pressed="false" type="button" onclick="setCircuitFilter('up')">Operational</button>
+        <button class="btn sm" data-cf="inactive" aria-pressed="false" type="button" onclick="setCircuitFilter('inactive')">Inactive</button>
         <button class="btn sm" data-cf="vendor" aria-pressed="false" type="button" onclick="setCircuitFilter('vendor')">Vendor managed</button>
         <button class="btn sm" data-cf="isp" aria-pressed="false" type="button" onclick="setCircuitFilter('isp')">Direct ISP</button>
       </div>
@@ -502,6 +503,9 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         <div class="field"><label for="f-ip">Static IP / WAN</label><input id="f-ip" placeholder="e.g. 49.36.x.x"></div>
         <div class="field"><label for="f-cost">Monthly cost (₹)</label><input id="f-cost" type="number" min="0" placeholder="4500"></div>
         <div class="field"><label for="f-renew">Renewal / expiry date</label><input id="f-renew" type="date"></div>
+        <div class="field"><label for="f-active">Status</label>
+          <select id="f-active"><option value="1">Active</option><option value="0">Inactive</option></select>
+          <p class="hint" style="margin:4px 0 0">Inactive keeps this row and its complaint history, and blocks new complaints. Delete removes the row.</p></div>
         <div class="field wide"><label for="f-email" id="f-email-lbl">Support email *</label><input id="f-email" type="text" required placeholder="care@isp.com — comma-separated OK"></div>
         <div class="field"><label for="f-phone">Support phone</label><input id="f-phone" placeholder="+91 98xxx xxxxx"></div>
         <div class="field wide"><label for="f-esc">Escalation email</label><input id="f-esc" type="text" placeholder="Internal escalation list — comma-separated, also added to complaint Cc"></div>
@@ -753,7 +757,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad2=n=>String(n).padStart(2,"0");
-const CIRCUIT_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","link_type","plan","bandwidth_mbps","ip_address","monthly_cost","renewal_date","support_email","support_phone","escalation_email","notes","vendor_name","service_category","service_label","link_count","device_brand","device_model","device_serial","vendor_ref"];
+const CIRCUIT_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","link_type","plan","bandwidth_mbps","ip_address","monthly_cost","renewal_date","support_email","support_phone","escalation_email","notes","vendor_name","service_category","service_label","link_count","device_brand","device_model","device_serial","vendor_ref","active"];
 const ILL_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","plan","bandwidth_mbps","ping_host","support_email","support_phone","escalation_email","mail_from_name","mail_from_email","notes"];
 const TAB_STORAGE_KEY="linkdesk-tab";
 const VALID_TABS=new Set(["overview","circuits","ill","complaints","maillog"]);
@@ -768,7 +772,8 @@ function userInitials(u){const n=String(u?.name||u?.email||"?").trim();const p=n
 function initTheme(){const s=localStorage.getItem("linkdesk-theme");if(s)document.documentElement.setAttribute("data-theme",s);}
 function toggleTheme(){const cur=document.documentElement.getAttribute("data-theme");const prefers=window.matchMedia("(prefers-color-scheme:dark)").matches;const isDark=cur==="dark"||(cur!=="light"&&prefers);const next=isDark?"light":"dark";document.documentElement.setAttribute("data-theme",next);localStorage.setItem("linkdesk-theme",next);}
 function copyText(t){navigator.clipboard.writeText(t).then(()=>toast("Copied to clipboard","ok")).catch(()=>toast("Could not copy","err"));}
-function metrics(){const total=state.circuits.length;const down=state.circuits.filter(c=>c.downSince).length;const open=state.complaints.filter(c=>c.status==="open").length;const exp=state.circuits.filter(c=>{const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).length;const cost=state.circuits.reduce((s,c)=>s+(Number(c.monthlyCost)||0),0);return{total,down,up:total-down,open,exp,cost};}
+function isLive(row){return row.active!==false&&row.active!==0;}
+function metrics(){const live=state.circuits.filter(isLive);const total=live.length;const down=live.filter(c=>c.downSince).length;const open=state.complaints.filter(c=>c.status==="open").length;const exp=live.filter(c=>{const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).length;const cost=live.reduce((s,c)=>s+(Number(c.monthlyCost)||0),0);return{total,down,up:total-down,open,exp,cost};}
 const isAdmin=()=>state.user&&state.user.role==="admin";
 const canWrite=()=>state.user&&state.user.role!=="viewer";
 
@@ -1107,8 +1112,8 @@ function renderOverview(){
   const slaH=a.slaTargetHours||state.ops?.slaTargetHours||4;
   const mttr=a.mttrMs!=null?dur(a.mttrMs):"—";
   const openList=state.complaints.filter(c=>c.status==="open").sort((a,b)=>String(b.raisedAt).localeCompare(String(a.raisedAt))).slice(0,6);
-  const downList=state.circuits.filter(c=>c.downSince).slice(0,6);
-  const renewSoon=state.circuits.filter(c=>{const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).sort((a,b)=>daysLeft(a.renewalDate)-daysLeft(b.renewalDate)).slice(0,5);
+  const downList=state.circuits.filter(c=>isLive(c)&&c.downSince).slice(0,6);
+  const renewSoon=state.circuits.filter(c=>{if(!isLive(c))return false;const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).sort((a,b)=>daysLeft(a.renewalDate)-daysLeft(b.renewalDate)).slice(0,5);
   const kpi=(cls,lbl,val,sub)=>`<div class="kpi ${cls||""}"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
   const queue=(a.actionQueue||[]);
   const queueHtml=queue.length?queue.map(q=>`<div class="dash-item queue-item p${q.priority}"><div><b>${esc(q.ticket)}</b> <span class="tag ${q.slaBreached?"crit":"warn"}" style="margin-left:4px">${esc(q.reason)}</span>
@@ -1164,20 +1169,24 @@ function inventoryItems(){
     id:a.id,_kind:"vendor",downSince:a.downSince,site:a.site,address:a.address,siteEmail:a.siteEmail,
     smName:a.smName,smPhone:a.smPhone,accountId:a.vendorRef,plan:a.plan,bandwidthMbps:a.bandwidthMbps,
     supportEmail:vendorSupportEmail(a),vendorName:a.vendorName,category:a.category,label:a.label,
-    quantity:a.quantity,deviceBrand:a.deviceBrand,deviceModel:a.deviceModel,vendorId:a.vendorId
+    quantity:a.quantity,deviceBrand:a.deviceBrand,deviceModel:a.deviceModel,vendorId:a.vendorId,
+    active:a.active
   }));
   return circuits.concat(vendor);
 }
 function circuitFiltered(){
   const q=state.q.trim().toLowerCase();
   return inventoryItems().slice().sort((a,b)=>{
-    const ad=a.downSince?1:0,bd=b.downSince?1:0;if(bd!==ad)return bd-ad;
+    const rank=row=>!isLive(row)?0:(row.downSince?2:1);
+    const rd=rank(b)-rank(a);if(rd)return rd;
     return String(a.site||"").localeCompare(String(b.site||""));
   }).filter(row=>{
-    if(state.circuitFilter==="down"&&!row.downSince)return false;
-    if(state.circuitFilter==="up"&&row.downSince)return false;
-    if(state.circuitFilter==="vendor"&&row._kind!=="vendor")return false;
-    if(state.circuitFilter==="isp"&&row._kind!=="circuit")return false;
+    const live=isLive(row);
+    if(state.circuitFilter==="inactive"&&live)return false;
+    if(state.circuitFilter==="down"&&(!live||!row.downSince))return false;
+    if(state.circuitFilter==="up"&&(!live||row.downSince))return false;
+    if(state.circuitFilter==="vendor"&&(row._kind!=="vendor"||!live))return false;
+    if(state.circuitFilter==="isp"&&(row._kind!=="circuit"||!live))return false;
     if(!q)return true;
     const hay=(row.site+" "+(row.isp||row.vendorName||"")+" "+(row.accountId||"")+" "+(row.address||"")+" "+(row.siteEmail||"")+" "+(row.smName||"")+" "+(row.deviceBrand||"")+" "+(row.label||"")).toLowerCase();
     return hay.includes(q);
@@ -1204,7 +1213,7 @@ function renderCircuits(){
   const openNFor=(row)=>row._kind==="vendor"
     ?state.complaints.filter(x=>x.vendorAssetId===row.id&&x.status==="open").length
     :state.complaints.filter(x=>x.circuitId===row.id&&x.status==="open").length;
-  const downN=list.filter(c=>c.downSince).length;
+  const downN=list.filter(c=>isLive(c)&&c.downSince).length;
   const upN=list.length-downN;
   if(cm)cm.textContent=`${list.length.toLocaleString()} shown · ${downN} down · ${upN} up`;
   body.innerHTML=`<div class="tablewrap circuits"><table>
@@ -1412,6 +1421,11 @@ function inventoryRowAction(sel,kind,id){
 }
 function inventoryActionOptions(row,down){
   const parts=['<option value="">Choose…</option>'];
+  if(!isLive(row)){
+    parts.push('<option value="history">Complaint history</option>');
+    if(canWrite())parts.push('<option value="edit">Edit</option>');
+    return parts.join("");
+  }
   if(canWrite()){
     if(down)parts.push('<option value="restore">Mark restored</option>');
     else parts.push(row._kind==="vendor"?'<option value="down">Report service down</option>':'<option value="down">Report link down</option>');
@@ -1424,16 +1438,18 @@ function inventoryActionOptions(row,down){
   return parts.join("");
 }
 function inventoryTableRow(row,openN){
-  const id=row.id,down=!!row.downSince,kind=row._kind;
+  const id=row.id,down=!!row.downSince&&isLive(row),kind=row._kind,inactive=!isLive(row);
   const planBits=[row.plan,row.bandwidthMbps?row.bandwidthMbps+" Mbps":null].filter(Boolean).join(" · ");
   const sm=row.smName?(row.smName+(row.smPhone?" · "+row.smPhone:"")):"";
   const provider=kind==="vendor"
     ?`${esc(row.vendorName||"")} <span class="tag">vendor</span><br><span class="muted" style="font-size:11px">${esc(VENDOR_CAT_LABEL[row.category]||"")}${row.label?" · "+esc(row.label):""}</span>`
     :`${esc(row.isp)}${row.linkType?`<br><span class="muted" style="font-size:11px">${esc(row.linkType)}</span>`:""}`;
-  const status=down
+  const status=inactive
+    ?`<span class="tag">inactive</span>`
+    :down
     ?`<span class="tag crit">down</span><br><span class="muted" style="font-size:11px" data-dur="${esc(row.downSince)}">${esc(since(row.downSince))}</span>`
     :`<span class="tag ok">up</span>${openN?`<br><span class="muted" style="font-size:11px">${openN} open</span>`:""}`;
-  return `<tr class="circuit-row ${down?"row-down":""}">
+  return `<tr class="circuit-row ${inactive?"row-inactive":down?"row-down":""}">
     <td style="white-space:nowrap">${status}</td>
     <td><b>${esc(displaySiteCode(row.site))}</b>${row.address?`<br><span class="muted" style="font-size:11px">${esc(String(row.address).slice(0,80))}${String(row.address).length>80?"…":""}</span>`:""}</td>
     <td>${provider}</td>
@@ -1637,6 +1653,8 @@ function rowHTML(c){
 function openCircuitForm(id,opts){
   if(!state.vendors.length&&opts?.vendorMode){toast("Add a vendor first (Vendors button)","err");openVendorCoForm();return;}
   const f=$("circuitForm");f.reset();
+  $("f-source").disabled=false;
+  $("f-active").value="1";
   $("f-vqty").value="1";
   $("f-del").hidden=!id||!isAdmin();$("f-del").textContent="Delete";
   $("mC-t").textContent=id?"Edit link":"Add link";
@@ -1660,6 +1678,8 @@ function openCircuitForm(id,opts){
     $("f-address").value=a.address||"";$("f-sitemail").value=a.siteEmail||"";
     $("f-smname").value=a.smName||"";$("f-smphone").value=a.smPhone||"";
     $("f-notes").value=a.notes||"";
+    $("f-active").value=isLive(a)?"1":"0";
+    $("f-source").disabled=true;
     if(!a.supportEmail)applyVendorContacts();
   }else if(c){
     $("f-source").value="isp";
@@ -1671,6 +1691,8 @@ function openCircuitForm(id,opts){
     $("f-ip").value=c.ipAddress||"";$("f-cost").value=c.monthlyCost||"";$("f-renew").value=c.renewalDate||"";
     $("f-email").value=c.supportEmail||"";$("f-phone").value=c.supportPhone||"";$("f-esc").value=c.escalationEmail||"";
     $("f-notes").value=c.notes||"";
+    $("f-active").value=isLive(c)?"1":"0";
+    $("f-source").disabled=true;
   }else{
     $("f-id").value="";
     $("f-source").value=opts?.vendorMode?"vendor":"isp";
@@ -1696,7 +1718,8 @@ async function saveCircuit(ev){
         supportEmail:$("f-email").value.trim(),supportPhone:$("f-phone").value.trim(),
         escalationEmail:$("f-esc").value.trim(),address:$("f-address").value.trim(),
         siteEmail:$("f-sitemail").value.trim(),smName:$("f-smname").value.trim(),smPhone:$("f-smphone").value.trim(),
-        notes:$("f-notes").value.trim()
+        notes:$("f-notes").value.trim(),
+        active:$("f-active").value==="1"
       };
       if(!body.site){toast("Site is required","err");return false;}
       if(id)await api("/api/vendor-assets/"+id,{method:"PUT",body});
@@ -1707,7 +1730,8 @@ async function saveCircuit(ev){
         isp:$("f-isp").value.trim(),accountId:$("f-acct").value.trim(),linkType:$("f-type").value,
         plan:$("f-plan").value.trim(),bandwidthMbps:$("f-bw").value?Number($("f-bw").value):null,ipAddress:$("f-ip").value.trim(),
         monthlyCost:$("f-cost").value?Number($("f-cost").value):null,renewalDate:$("f-renew").value||null,supportEmail:$("f-email").value.trim(),
-        supportPhone:$("f-phone").value.trim(),escalationEmail:$("f-esc").value.trim(),notes:$("f-notes").value.trim()};
+        supportPhone:$("f-phone").value.trim(),escalationEmail:$("f-esc").value.trim(),notes:$("f-notes").value.trim(),
+        active:$("f-active").value==="1"};
       if(id)await api("/api/circuits/"+id,{method:"PUT",body:data});
       else await api("/api/circuits",{method:"POST",body:data});
     }
@@ -1718,7 +1742,9 @@ async function saveCircuit(ev){
 function confirmDeleteCircuit(){
   const id=$("f-id").value;if(!id)return;
   const vendor=$("f-kind").value==="vendor";
-  if(!confirm(vendor?"Delete this vendor service?":"Delete this circuit? Complaint history stays in the log."))return;
+  if(!confirm(vendor
+    ?"Delete this vendor service permanently? Open complaints must be resolved first. To keep the row, set Status to Inactive and Save."
+    :"Delete this circuit permanently? Open complaints must be resolved first. To keep the row, set Status to Inactive and Save."))return;
   const url=vendor?"/api/vendor-assets/"+id:"/api/circuits/"+id;
   api(url,{method:"DELETE"}).then(()=>{closeModal("mCircuit");toast("Deleted");refresh();})
     .catch(e=>toast("Could not delete: "+e.message,"err"));
@@ -1742,11 +1768,12 @@ function raiseComplaintPick(id){
   openModal("mHist");
 }
 function openNewComplaintPick(){
-  if(!state.circuits.length){toast("Add a circuit first","err");return;}
-  if(state.circuits.length===1)return raiseComplaintPick(state.circuits[0].id);
+  const choices=state.circuits.filter(isLive);
+  if(!choices.length){toast("Add an active circuit first","err");return;}
+  if(choices.length===1)return raiseComplaintPick(choices[0].id);
   $("mHist-t").textContent="Log a complaint";
   $("mHist-sub").textContent="Which circuit?";
-  $("mHist-list").innerHTML=circuitFiltered().map(c=>`<button class="hrow" style="width:100%;text-align:left;background:none;border:0;cursor:pointer" onclick="closeModal('mHist');raiseComplaintPick('${esc(c.id)}')"><span class="tn">${esc(c.site)}</span><span class="when">${esc(c.isp)}</span></button>`).join("");
+  $("mHist-list").innerHTML=choices.map(c=>`<button class="hrow" style="width:100%;text-align:left;background:none;border:0;cursor:pointer" onclick="closeModal('mHist');raiseComplaintPick('${esc(c.id)}')"><span class="tn">${esc(c.site)}</span><span class="when">${esc(c.isp)}</span></button>`).join("");
   openModal("mHist");
 }
 function emailFor(c,cmp){
@@ -2266,12 +2293,13 @@ async function openSettings(tab){
     </div>
     <div class="setpane" id="setPane-sso" hidden>
       <div class="field wide"><label>Redirect URI (IdP)</label>
-        <div class="copyrow"><input class="mono" readonly value="${oUri}"><button class="btn sm" type="button" onclick='copyText(${JSON.stringify(s.oidc.redirectUri||"")})'>Copy</button></div></div>
+        <p class="hint" style="margin:4px 0 8px">Paste <code>https://linkdesk.lenskart.com/api/auth/oidc/callback</code> and save. That also sets the public URL. Register the same value in the identity provider.</p>
+        <div class="copyrow"><input class="mono" id="int-o-redir" value="${oUri}"><button class="btn sm" type="button" onclick="copyText($('int-o-redir').value)">Copy</button></div></div>
       <div class="fgrid" style="margin-top:10px">
         <div class="field wide"><label>Issuer URL</label><input id="int-o-iss" value="${esc(s.oidc.issuerUrl||"")}"></div>
         <div class="field"><label>Client ID</label><input id="int-o-id" value="${esc(s.oidc.clientId||"")}"></div>
         <div class="field"><label>Client secret</label><input id="int-o-sec" type="password" placeholder="${s.oidc.clientSecretSet?"leave blank to keep":""}"></div>
-        <div class="field"><label>Allowed domain</label><input id="int-o-dom" value="${esc(s.oidc.allowedDomain||"")}" placeholder="example.com"></div>
+        <div class="field"><label>Allowed domain</label><input id="int-o-dom" value="${esc(s.oidc.allowedDomain||"")}" placeholder="lenskart.com"></div>
         <div class="field wide"><label>Sign-in button label</label><input id="int-o-lbl" value="${esc(s.oidc.buttonLabel||"")}"></div>
       </div>
       <div class="pfoot" style="margin-top:8px"><span class="spacer"></span><button class="btn primary sm" type="button" onclick="saveIntegrationOidc()">Save SSO</button></div>
@@ -2400,9 +2428,16 @@ async function saveIntegrationOidc(){
     buttonLabel:$("int-o-lbl").value.trim()
   };
   const sec=$("int-o-sec").value.trim();if(sec)body.clientSecret=sec;
+  let baseUrl=($("int-o-redir")?.value||"").trim().replace(/\/$/,"");
+  if(/\/api\/auth\/oidc\/callback$/i.test(baseUrl))baseUrl=baseUrl.replace(/\/api\/auth\/oidc\/callback$/i,"");
+  if(!/^https?:\/\/[^/]+/i.test(baseUrl)||/\/api\//i.test(baseUrl)){
+    toast("Redirect URI must be https://linkdesk.lenskart.com/api/auth/oidc/callback","err");return;
+  }
+  const app={baseUrl};
+  if(baseUrl.startsWith("https://"))app.cookieSecure=true;
   try{
-    await api("/api/settings",{method:"PATCH",body:{oidc:body}});
-    state.config=await api("/api/auth/config");toast("SSO settings saved","ok");state.integrationSettings=null;
+    await api("/api/settings",{method:"PATCH",body:{oidc:body,app}});
+    state.config=await api("/api/auth/config");toast("SSO settings saved","ok");state.integrationSettings=null;openSettings("sso");
   }catch(e){toast(e.message,"err");}
 }
 async function connectGmail(){
@@ -2505,22 +2540,22 @@ function exportComplaintsCSV(){
   downloadCsv(rows,"linkdesk-complaints-"+new Date().toISOString().slice(0,10)+".csv");
 }
 function downloadCircuitCsvTemplate(){
-  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","",""];
-  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","",""];
+  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","","","1"];
+  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","","","1"];
   downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim],"linkdesk-circuit-template.csv");
   toast("Circuit template: one row per ISP link. Put the store address in address. Leave vendor columns blank.","ok");
 }
 function downloadSdwanCsvTemplate(){
-  const dual=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK"];
-  const airtel=["LKST2001","BKC MUMBAI","bkc.mumbai@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","sdwan-noc@airtel.com","","","","Airtel SDWAN","managed_link","SINGLE LINK","1","","","","SINGLE LINK"];
+  const dual=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK","1"];
+  const airtel=["LKST2001","BKC MUMBAI","bkc.mumbai@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","sdwan-noc@airtel.com","","","","Airtel SDWAN","managed_link","SINGLE LINK","1","","","","SINGLE LINK","1"];
   downloadCsv([CIRCUIT_CSV_HEADERS,dual,airtel],"linkdesk-sdwan-template.csv");
   toast("SD-WAN template: vendor_name + service_label. Support emails go in support_email, not the service name.","ok");
 }
 function downloadFullCsvTemplate(){
-  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","",""];
-  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","",""];
-  const sdwan=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK"];
-  const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","Managed FW","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421"];
+  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","","","1"];
+  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","","","1"];
+  const sdwan=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK","1"];
+  const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","Managed FW","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421","1"];
   downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim,sdwan,vendor],"linkdesk-inventory-template.csv");
   toast("Full template: Broadband/SIM rows use isp. SD-WAN rows use vendor_name. Address updates every link at that store.","ok");
 }
@@ -2533,13 +2568,13 @@ function exportCircuitsCSV(){
         a.site,a.address||"",a.siteEmail||"",a.smName||"",a.smPhone||"","","","",a.plan||"",
         a.bandwidthMbps??"","","","",a.supportEmail||"",a.supportPhone||"",a.escalationEmail||"",a.notes||"",
         a.vendorName||"",a.category||"",a.label||"",a.quantity??1,a.deviceBrand||"",a.deviceModel||"",
-        a.deviceSerial||"",a.vendorRef||""
+        a.deviceSerial||"",a.vendorRef||"",isLive(a)?"1":"0"
       ]);
     }else{
       rows.push([
         row.site,row.address||"",row.siteEmail||"",row.smName||"",row.smPhone||"",row.isp,row.accountId||"",row.linkType||"",row.plan||"",
         row.bandwidthMbps??"",row.ipAddress||"",row.monthlyCost??"",row.renewalDate||"",row.supportEmail||"",row.supportPhone||"",
-        row.escalationEmail||"",row.notes||"","","","","","","",""
+        row.escalationEmail||"",row.notes||"","","","","","","","",isLive(row)?"1":"0"
       ]);
     }
   });
@@ -2635,7 +2670,7 @@ async function importCircuitsCsv(file){
   const upsert=confirm(
     "File: "+fileName+"\nImporting: "+importRows.length.toLocaleString()+" row(s)"+(junkIspN?(" (skipped "+junkIspN+" junk)"):"")+
     (supportN?("\n"+supportN.toLocaleString()+" rows have support contacts"):"")+
-    "\n\nEach link = store code + ISP + account + type (many links per LKST…).\nBlank cells in a column clear that field (remove column from CSV to leave field unchanged).\nOK = replace matching rows from CSV + remove junk\nCancel = create duplicates"
+    "\n\nEach link = store code + ISP + account + type (many links per LKST…).\nA matching row is updated. A new combination is added. Duplicates are not created.\nBlank cells in a column clear that field (remove the column to leave a field unchanged).\nSet active to inactive to keep a row without logging new complaints.\nOK = update matching rows and add new ones\nCancel = do not import"
   );
   if(!upsert){$("circuitCsvIn").value="";return;}
   const mode="upsert";

@@ -28,7 +28,8 @@ function mapCircuit(r) {
     plan: r.plan || '', bandwidthMbps: r.bandwidthMbps != null ? Number(r.bandwidthMbps) : null,
     ipAddress: r.ipAddress || '', monthlyCost: r.monthlyCost != null ? Number(r.monthlyCost) : null,
     renewalDate: day(r.renewalDate), supportEmail: r.supportEmail || '', supportPhone: r.supportPhone || '',
-    escalationEmail: r.escalationEmail || '', notes: r.notes || '', downSince: iso(r.downSince)
+    escalationEmail: r.escalationEmail || '', notes: r.notes || '', downSince: iso(r.downSince),
+    active: r.active == null ? true : !(r.active === 0 || r.active === false || r.active === '0')
   };
 }
 function mapVendor(r) {
@@ -69,7 +70,8 @@ function mapVendorAsset(r) {
     vendorRef: r.vendorRef || '', plan: r.plan || '',
     bandwidthMbps: r.bandwidthMbps != null ? Number(r.bandwidthMbps) : null,
     supportEmail: r.supportEmail || '', supportPhone: r.supportPhone || '',
-    escalationEmail: r.escalationEmail || '', notes: r.notes || '', downSince: iso(r.downSince)
+    escalationEmail: r.escalationEmail || '', notes: r.notes || '', downSince: iso(r.downSince),
+    active: r.active == null ? true : !(r.active === 0 || r.active === false || r.active === '0')
   };
 }
 function mapComplaint(r) {
@@ -93,12 +95,12 @@ function mapMessage(r) {
 }
 
 const USER_FIELDS = ['name', 'role', 'passwordHash'];
-const CIRCUIT_FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'downSince'];
+const CIRCUIT_FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'downSince', 'active'];
 const ILL_LINK_FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'plan',
   'bandwidthMbps', 'pingHost', 'supportEmail', 'supportPhone', 'escalationEmail', 'mailFromName', 'mailFromEmail',
   'notes', 'monitoringEnabled', 'downSince', 'alertSentAt', 'lastPingAt', 'lastPingOk', 'lastRttMs', 'lastPingError'];
 const VENDOR_FIELDS = ['name', 'supportEmail', 'supportPhone', 'escalationEmail', 'accountManager', 'portalUrl', 'notes'];
-const VENDOR_ASSET_FIELDS = ['vendorId', 'site', 'address', 'siteEmail', 'smName', 'smPhone', 'category', 'label', 'quantity', 'deviceBrand', 'deviceModel', 'deviceSerial', 'vendorRef', 'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'downSince'];
+const VENDOR_ASSET_FIELDS = ['vendorId', 'site', 'address', 'siteEmail', 'smName', 'smPhone', 'category', 'label', 'quantity', 'deviceBrand', 'deviceModel', 'deviceSerial', 'vendorRef', 'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'downSince', 'active'];
 const COMPLAINT_FIELDS = ['circuitId', 'vendorAssetId', 'ticket', 'mailTrackId', 'mailCc', 'site', 'isp', 'accountId', 'issueType', 'notes', 'raisedAt', 'status', 'resolvedAt', 'autoResolved', 'gmailThreadId', 'gmailSyncedAt', 'mailStatus', 'lastMailAt', 'lastMailSnippet', 'mailInboundCount', 'mailActivity'];
 
 const COMPLAINT_CREATE_DEFAULTS = {
@@ -158,9 +160,11 @@ const store = {
   async listCircuits() { return (await query('SELECT * FROM circuits ORDER BY site')).map(mapCircuit); },
   async getCircuit(id) { return mapCircuit(await query('SELECT * FROM circuits WHERE id = ? LIMIT 1', [id]).then((r) => r[0])); },
   async createCircuit(c) {
+    const row = { ...c };
+    if (row.active === undefined || row.active === null || row.active === '') row.active = 1;
     await query(`INSERT INTO circuits (id, ${CIRCUIT_FIELDS.map((f) => `\`${f}\``).join(',')})
       VALUES (?, ${CIRCUIT_FIELDS.map(() => '?').join(',')})`,
-    [c.id, ...CIRCUIT_FIELDS.map((f) => (c[f] === undefined ? null : c[f]))]);
+    [row.id, ...CIRCUIT_FIELDS.map((f) => (row[f] === undefined ? null : row[f]))]);
     return this.getCircuit(c.id);
   },
   async updateCircuit(id, patch) {
@@ -200,9 +204,11 @@ const store = {
       INNER JOIN vendors v ON v.id = a.vendorId WHERE a.id = ? LIMIT 1`, [id]).then((r) => r[0]));
   },
   async createVendorAsset(a) {
+    const row = { ...a };
+    if (row.active === undefined || row.active === null || row.active === '') row.active = 1;
     await query(`INSERT INTO vendor_assets (id, ${VENDOR_ASSET_FIELDS.map((f) => `\`${f}\``).join(',')})
       VALUES (?, ${VENDOR_ASSET_FIELDS.map(() => '?').join(',')})`,
-    [a.id, ...VENDOR_ASSET_FIELDS.map((f) => (a[f] === undefined ? null : a[f]))]);
+    [row.id, ...VENDOR_ASSET_FIELDS.map((f) => (row[f] === undefined ? null : row[f]))]);
     return this.getVendorAsset(a.id);
   },
   async updateVendorAsset(id, patch) {

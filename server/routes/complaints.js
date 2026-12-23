@@ -28,6 +28,9 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     if (vendorAssetId) {
       const asset = await store.getVendorAsset(vendorAssetId);
       if (!asset) return res.status(400).json({ error: 'Third-party service not found' });
+      if (asset.active === false || asset.active === 0) {
+        return res.status(400).json({ error: 'This service is inactive. Set it to Active before logging a complaint.' });
+      }
       const vendor = await store.getVendor(asset.vendorId);
       complaint = {
         id: crypto.randomUUID(),
@@ -54,6 +57,9 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     }
     const circuit = await store.getCircuit(circuitId);
     if (!circuit) return res.status(400).json({ error: 'Circuit not found' });
+    if (circuit.active === false || circuit.active === 0) {
+      return res.status(400).json({ error: 'This circuit is inactive. Set it to Active before logging a complaint.' });
+    }
     const ispVendor = circuit.isp ? await store.findVendorByName(circuit.isp) : null;
     complaint = {
       id: crypto.randomUUID(),

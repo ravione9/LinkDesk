@@ -84,7 +84,9 @@ async function migrateSchema() {
     `ALTER TABLE vendor_assets MODIFY siteEmail VARCHAR(4000) DEFAULT ''`,
     `ALTER TABLE vendors MODIFY escalationEmail VARCHAR(4000) DEFAULT ''`,
     `ALTER TABLE complaint_messages MODIFY toAddr TEXT`,
-    `ALTER TABLE complaint_messages ADD COLUMN ccAddr TEXT`
+    `ALTER TABLE complaint_messages ADD COLUMN ccAddr TEXT`,
+    `ALTER TABLE circuits ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1`,
+    `ALTER TABLE vendor_assets ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1`
   ];
   for (const sql of alters) {
     try {

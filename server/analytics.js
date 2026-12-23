@@ -20,7 +20,7 @@ function computeOverview(complaints, circuits, { slaTargetHours = 4 } = {}) {
     mttrMs = Math.round(sum / resolved90.length);
   }
 
-  const downCircuits = circuits.filter((c) => c.downSince).length;
+  const downCircuits = circuits.filter((c) => c.downSince && c.active !== false && c.active !== 0).length;
 
   const slaBreaches = [];
   const actionQueue = [];

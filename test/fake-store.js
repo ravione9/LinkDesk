@@ -30,7 +30,8 @@ function makeStore() {
     async getCircuit(id) { return clone(db.circuits.find((c) => c.id === id) || null); },
     async createCircuit(c) {
       const circuit = { accountId: '', linkType: 'Fiber', plan: '', bandwidthMbps: null, ipAddress: '', monthlyCost: null,
-        renewalDate: null, supportEmail: '', supportPhone: '', escalationEmail: '', notes: '', downSince: null, ...c };
+        renewalDate: null, supportEmail: '', supportPhone: '', escalationEmail: '', notes: '', downSince: null, active: true, ...c };
+      circuit.active = !(circuit.active === false || circuit.active === 0 || circuit.active === '0');
       db.circuits.push(circuit);
       return clone(circuit);
     },
@@ -38,6 +39,7 @@ function makeStore() {
       const c = db.circuits.find((x) => x.id === id);
       if (!c) return null;
       Object.assign(c, patch);
+      if (patch.active !== undefined) c.active = !(patch.active === false || patch.active === 0 || patch.active === '0');
       return clone(c);
     },
     async deleteCircuit(id) { db.circuits = db.circuits.filter((x) => x.id !== id); },
@@ -77,8 +79,9 @@ function makeStore() {
       const asset = {
         category: 'managed_link', label: '', quantity: 1, deviceBrand: '', deviceModel: '', deviceSerial: '',
         vendorRef: '', plan: '', bandwidthMbps: null, supportEmail: '', supportPhone: '', escalationEmail: '',
-        notes: '', downSince: null, address: '', siteEmail: '', smName: '', smPhone: '', ...a
+        notes: '', downSince: null, active: true, address: '', siteEmail: '', smName: '', smPhone: '', ...a
       };
+      asset.active = !(asset.active === false || asset.active === 0 || asset.active === '0');
       db.vendorAssets.push(asset);
       return this.getVendorAsset(asset.id);
     },
@@ -86,6 +89,7 @@ function makeStore() {
       const a = db.vendorAssets.find((x) => x.id === id);
       if (!a) return null;
       Object.assign(a, patch);
+      if (patch.active !== undefined) a.active = !(patch.active === false || patch.active === 0 || patch.active === '0');
       return this.getVendorAsset(id);
     },
     async deleteVendorAsset(id) { db.vendorAssets = db.vendorAssets.filter((x) => x.id !== id); },

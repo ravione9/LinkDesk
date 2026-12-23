@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 
-const FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes'];
+const { parseActiveFlag } = require('../circuit-csv');
+
+const FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'active'];
 
 const MAX = {
   site: 190, isp: 190, accountId: 120, linkType: 60, plan: 190, ipAddress: 120,
@@ -25,7 +27,7 @@ function pickForImport(body, { upsert = false, fieldsInFile = null } = {}) {
 function pickAssetForImport(payload, { fieldsInFile = null } = {}) {
   const keys = ['vendorId', 'site', 'address', 'siteEmail', 'smName', 'smPhone', 'category', 'label', 'quantity',
     'deviceBrand', 'deviceModel', 'deviceSerial', 'vendorRef', 'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone',
-    'escalationEmail', 'notes'];
+    'escalationEmail', 'notes', 'active'];
   const inFile = fieldsInFile || new Set(Object.keys(payload));
   const out = { ...payload };
   for (const f of keys) {
@@ -48,6 +50,10 @@ function pick(body) {
       out[f] = normSite(String(body[f] ?? '')).slice(0, MAX.site);
     } else if (f === 'accountId') {
       out[f] = normAccountId(String(body[f] ?? '')).slice(0, MAX.accountId);
+    } else if (f === 'active') {
+      const flag = parseActiveFlag(body[f]);
+      if (flag === null) continue;
+      out[f] = flag;
     } else {
       out[f] = String(body[f] ?? '').slice(0, MAX[f] || 500);
     }
@@ -70,6 +76,29 @@ function findCircuitForUpsert(data, byKey, { isJunkIspCircuit }) {
     if (typed.length === 1) return typed[0];
   }
   return null;
+}
+
+function indexCircuits(list) {
+  const byKey = new Map();
+  for (const c of list) {
+    const key = matchKey(c);
+    const prev = byKey.get(key);
+    const incomingLive = c.active !== false && c.active !== 0;
+    const prevLive = prev && prev.active !== false && prev.active !== 0;
+    if (!prev || (!prevLive && incomingLive)) byKey.set(key, c);
+  }
+  return byKey;
+}
+
+function identityClash(byKey, id, data) {
+  const other = byKey.get(matchKey(data));
+  if (other && other.id !== id) return other;
+  return null;
+}
+
+function clashError(existing) {
+  const state = existing.active === false || existing.active === 0 ? 'inactive' : 'active';
+  return `This link already exists (${state}): ${existing.site} · ${existing.isp} · ${existing.accountId || 'no account'} · ${existing.linkType || 'link'}. Edit that row instead of adding another.`;
 }
 
 async function deleteEmailBlobCircuits(store, byKey) {
@@ -166,7 +195,10 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
   app.post('/api/circuits', requireUser, canWrite, async (req, res) => {
     const data = pick(req.body || {});
     if (!data.site || !data.isp) return res.status(400).json({ error: 'Site and ISP are required' });
-    const circuit = await store.createCircuit({ id: crypto.randomUUID(), notes: '', ...data });
+    const byKey = indexCircuits(await store.listCircuits());
+    const clash = identityClash(byKey, null, data);
+    if (clash) return res.status(409).json({ error: clashError(clash) });
+    const circuit = await store.createCircuit({ id: crypto.randomUUID(), notes: '', active: 1, ...data });
     res.status(201).json({ circuit });
   });
 
@@ -175,18 +207,30 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
     if (!existing) return res.status(404).json({ error: 'Circuit not found' });
     const data = pick(req.body || {});
     if (data.site === '' || data.isp === '') return res.status(400).json({ error: 'Site and ISP cannot be empty' });
+    const next = { ...existing, ...data };
+    const byKey = indexCircuits(await store.listCircuits());
+    const clash = identityClash(byKey, existing.id, next);
+    if (clash) return res.status(409).json({ error: clashError(clash) });
     res.json({ circuit: await store.updateCircuit(req.params.id, data) });
   });
 
   app.delete('/api/circuits/:id', requireUser, requireRole('admin'), async (req, res) => {
-    await store.deleteCircuit(req.params.id);
+    const existing = await store.getCircuit(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Circuit not found' });
+    const open = await store.openComplaintsForCircuit(existing.id);
+    if (open.length) {
+      return res.status(409).json({
+        error: `This circuit has ${open.length} open complaint(s). Resolve them, or set Status to Inactive.`
+      });
+    }
+    await store.deleteCircuit(existing.id);
     res.json({ ok: true });
   });
 
   /** Remove circuits created when support emails were imported as the ISP name. */
   app.post('/api/circuits/cleanup-email-isp', requireUser, canWrite, async (req, res) => {
     const existing = await store.listCircuits();
-    const byKey = new Map(existing.map((c) => [matchKey(c), c]));
+    const byKey = indexCircuits(existing);
     const junk = await deleteEmailBlobCircuits(store, byKey);
     const dupes = await dedupeEmptyAccountCircuits(store, byKey);
     const shadows = await dedupeShadowImportCircuits(store, byKey);
@@ -208,7 +252,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
     const rawRows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     if (!rawRows.length) return res.status(400).json({ error: 'No rows to import (send { rows: [ {...}, ... ] })' });
     const existing = await store.listCircuits();
-    const byKey = new Map(existing.map((c) => [matchKey(c), c]));
+    const byKey = indexCircuits(existing);
     const vendorAssets = await store.listVendorAssets();
     const byVendorKey = new Map(vendorAssets.map((a) => [vendorAssetKey(a), a]));
     let created = 0;
@@ -306,7 +350,8 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
             supportEmail: row.supportEmail ?? '',
             supportPhone: row.supportPhone ?? vendor.supportPhone ?? '',
             escalationEmail: row.escalationEmail ?? vendor.escalationEmail ?? '',
-            notes: row.notes ?? ''
+            notes: row.notes ?? '',
+            ...(row.active !== undefined ? { active: row.active } : {})
           };
           noteAddress(assetPayload.site, assetPayload.address);
           const hit = mode === 'upsert'
@@ -314,12 +359,19 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
             : byVendorKey.get(vendorAssetKey(assetPayload));
           if (hit && mode === 'upsert') {
             const { vendorName: _vn, ...rowPatch } = row;
+            const patch = pickAssetForImport({ vendorId: vendor.id, ...rowPatch }, { fieldsInFile });
+            const nextKey = vendorAssetKey({ ...hit, ...patch });
+            const occupied = byVendorKey.get(nextKey);
+            if (occupied && occupied.id !== hit.id) {
+              errors.push({ row: i + 1, error: 'another vendor service already uses this site and contract ref' });
+              continue;
+            }
             byVendorKey.delete(vendorAssetKey(hit));
-            const fresh = await store.updateVendorAsset(hit.id, pickAssetForImport({ vendorId: vendor.id, ...rowPatch }, { fieldsInFile }));
+            const fresh = await store.updateVendorAsset(hit.id, patch);
             byVendorKey.set(vendorAssetKey(fresh), fresh);
             vendorUpdated += 1;
-          } else if (!hit || mode === 'create_only') {
-            const asset = await store.createVendorAsset({ id: crypto.randomUUID(), ...assetPayload });
+          } else if (!hit) {
+            const asset = await store.createVendorAsset({ id: crypto.randomUUID(), active: 1, ...assetPayload });
             byVendorKey.set(vendorAssetKey(asset), asset);
             vendorCreated += 1;
           } else {
@@ -342,16 +394,22 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
         if (hit && isJunkIspCircuit(hit.isp)) hit = null;
         noteAddress(data.site, data.address);
         if (hit && mode === 'upsert') {
+          const next = { ...hit, ...data };
+          const clash = identityClash(byKey, hit.id, next);
+          if (clash) {
+            errors.push({ row: i + 1, error: clashError(clash) });
+            continue;
+          }
           byKey.delete(matchKey(hit));
           const fresh = await store.updateCircuit(hit.id, data);
           byKey.set(matchKey(fresh), fresh);
           updated += 1;
-        } else if (!hit || mode === 'create_only') {
-          const circuit = await store.createCircuit({ id: crypto.randomUUID(), notes: '', ...data });
+        } else if (!hit) {
+          const circuit = await store.createCircuit({ id: crypto.randomUUID(), notes: '', active: 1, ...data });
           byKey.set(matchKey(circuit), circuit);
           created += 1;
         } else {
-          errors.push({ row: i + 1, error: 'duplicate link key (store+ISP+account+type)' });
+          errors.push({ row: i + 1, error: 'duplicate link (site + ISP + account + link type) — skipped' });
         }
       } catch (err) {
         errors.push({ row: i + 1, error: err.message || 'import failed' });
