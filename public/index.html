@@ -2118,8 +2118,13 @@ async function loadTrail(id){
 function renderTrail(messages){
   const list=(messages||[]).slice().sort((a,b)=>String(a.sentAt||"").localeCompare(String(b.sentAt||"")));
   const placeholder=m=>/^(smtp-|draft-|initial-)/.test(String(m.gmailMessageId||""));
-  const realOut=list.some(m=>m.direction==="outbound"&&!placeholder(m));
-  const shown=list.filter(m=>!(realOut&&placeholder(m)));
+  const normSub=s=>String(s||"").replace(/^(re:\s*)+/i,"").trim().toLowerCase();
+  const real=list.filter(m=>!placeholder(m));
+  const shown=list.filter(m=>{
+    if(!placeholder(m))return true;
+    if(real.some(r=>r.direction==="outbound"))return false;
+    return !real.some(r=>!/^re:\s/i.test(String(r.subject||"").trim())&&normSub(r.subject)===normSub(m.subject));
+  });
   if(!shown.length){
     $("mComp-trail").innerHTML=`<p class="hint">No emails on this ticket yet. The message you send appears here in full, the same way a service desk shows the conversation.</p>`;
     syncConversationMinLabel();

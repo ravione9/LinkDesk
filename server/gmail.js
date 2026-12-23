@@ -1,6 +1,6 @@
 const { google } = require('googleapis');
 const settings = require('./settings');
-const { gmailSearchQuery, trackTerms } = require('./mail-util');
+const { gmailSearchQuery } = require('./mail-util');
 
 const READ_SCOPE = settings.GMAIL_READ_SCOPE;
 const COMPOSE_SCOPE = settings.GMAIL_COMPOSE_SCOPE;
@@ -193,11 +193,6 @@ function isInternalMail(fromAddr) {
   return INTERNAL_MAIL_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
-function messageMatches(msg, complaint) {
-  const hay = `${msg.subject || ''} ${msg.body || ''} ${msg.snippet || ''}`.toLowerCase();
-  return trackTerms(complaint).some((t) => hay.includes(String(t).toLowerCase()));
-}
-
 function stamp(d) {
   if (!d) return 'unknown time';
   return new Date(d).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
@@ -233,11 +228,21 @@ function applyMailSummary(complaint, messages, prevInboundIds) {
   };
 }
 
+async function deskSenderEmails(store) {
+  const smtp = await settings.getSmtpConfig(store);
+  const from = senderEmail(smtp.fromEmail);
+  if (from) return new Set([from]);
+  const boxes = await listMailboxes(store);
+  const first = senderEmail(boxes[0]?.email);
+  return new Set(first ? [first] : []);
+}
+
 async function collectThreads(store, complaint) {
   const clients = await listGmailApiClients(store);
   if (!clients.length) throw new Error('Gmail is not connected');
   const q = gmailSearchQuery(complaint);
   if (!q) throw new Error('Complaint has no trackable mail reference');
+  const desk = await deskSenderEmails(store);
 
   const messagesById = new Map();
   const allThreadIds = new Set();
@@ -257,29 +262,36 @@ async function collectThreads(store, complaint) {
       allThreadIds.add(threadId);
       const thread = await gmail.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
       for (const msg of thread.data.messages || []) {
-        if (messagesById.has(msg.id)) continue;
         const from = header(msg.payload, 'From');
         const dateHeader = header(msg.payload, 'Date');
         const sentAt = msg.internalDate ? new Date(Number(msg.internalDate)) : (dateHeader ? new Date(dateHeader) : null);
-        const fromEmail = (from.match(/<([^>]+)>/) || [null, from])[1].toLowerCase();
+        const fromEmail = senderEmail(from);
+        const subject = header(msg.payload, 'Subject');
+        const snippet = msg.snippet || '';
+        const minute = sentAt && !isNaN(sentAt) ? sentAt.toISOString().slice(0, 16) : '';
+        const dedupeKey = `${fromEmail}|${subject}|${minute}|${snippet.slice(0, 80)}`;
+        if (messagesById.has(msg.id) || messagesById.has(dedupeKey)) continue;
         const row = {
           gmailMessageId: msg.id,
           threadId,
           fromAddr: from,
           toAddr: header(msg.payload, 'To'),
-          subject: header(msg.payload, 'Subject'),
-          snippet: msg.snippet || '',
+          ccAddr: header(msg.payload, 'Cc'),
+          subject,
+          snippet,
           body: extractText(msg.payload).slice(0, 50000),
           sentAt: sentAt && !isNaN(sentAt) ? sentAt.toISOString() : null,
-          direction: meEmail && fromEmail === meEmail ? 'outbound' : 'inbound',
+          direction: fromEmail && desk.has(fromEmail) ? 'outbound' : 'inbound',
           mailbox: meEmail
         };
-        if (messageMatches(row, complaint)) messagesById.set(msg.id, row);
+        messagesById.set(msg.id, row);
+        messagesById.set(dedupeKey, row);
       }
     }
   }
 
-  return { messages: [...messagesById.values()], threadIds: allThreadIds };
+  const messages = [...new Map([...messagesById.values()].map((m) => [m.gmailMessageId, m])).values()];
+  return { messages, threadIds: allThreadIds };
 }
 
 async function syncComplaint(store, complaint) {

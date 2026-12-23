@@ -115,8 +115,15 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     if (!complaint) return res.status(404).json({ error: 'Complaint not found' });
     let messages = await store.listMessages(req.params.id);
     const { initialMailAlreadySent, mailFor, resolveTemplateKey } = require('../mail-template');
+    const { trackTerms } = require('../mail-util');
     const settings = require('../settings');
-    if (initialMailAlreadySent(complaint) && !messages.some((m) => m.direction === 'outbound')) {
+    const hasRealInitial = messages.some((m) => {
+      const subject = String(m.subject || '').trim();
+      if (/^re:\s/i.test(subject)) return false;
+      if (/^(smtp-|draft-|initial-)/.test(String(m.gmailMessageId || ''))) return false;
+      return trackTerms(complaint).some((t) => subject.includes(t));
+    });
+    if (initialMailAlreadySent(complaint) && !hasRealInitial && !messages.some((m) => m.direction === 'outbound')) {
       const circuit = complaint.circuitId ? await store.getCircuit(complaint.circuitId) : null;
       const vendorAsset = complaint.vendorAssetId ? await store.getVendorAsset(complaint.vendorAssetId) : null;
       const vendor = vendorAsset

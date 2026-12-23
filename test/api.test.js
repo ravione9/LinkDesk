@@ -1186,6 +1186,69 @@ test('gmail: a later Lenskart reply clears ISP replied', async () => {
   }
 });
 
+test('gmail: fetched staff replies stay internal and the original send stays in the thread', async () => {
+  const prev = fakeGmail.users.threads.get;
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  await configureGmail(store);
+  await store.setSetting('gmailTokens', JSON.stringify({ refresh_token: 'x' }));
+  await store.setSetting('gmailEmail', 'ravi.verma1@lenskart.in');
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Other' } });
+  const complaint = res.body.complaint;
+  await store.updateComplaint(complaint.id, { mailStatus: 'awaiting_isp', mailActivity: 'Sent via SMTP from ops@lenskart.com' });
+  const ticket = complaint.ticket;
+  fakeGmail.users.threads.get = async ({ id }) => ({
+    data: {
+      messages: [{
+        id: 'm-surya',
+        threadId: id,
+        internalDate: String(Date.now() - 10 * 60 * 1000),
+        snippet: 'Hi team, We are reporting an issue with a vendor service',
+        payload: {
+          mimeType: 'text/plain',
+          headers: [
+            { name: 'From', value: 'Surya Kant Tripathi <surya.tripathi@lenskart.com>' },
+            { name: 'To', value: 'ganesh@orientindia.net' },
+            { name: 'Subject', value: `General ISP issue [${ticket}]` }
+          ],
+          body: { data: Buffer.from('Hi team, vendor service is down.').toString('base64') }
+        }
+      }, {
+        id: 'm-ravi',
+        threadId: id,
+        internalDate: String(Date.now()),
+        snippet: 'we checked',
+        payload: {
+          mimeType: 'text/plain',
+          headers: [
+            { name: 'From', value: 'Ravi Verma <ravi.verma1@lenskart.in>' },
+            { name: 'To', value: 'ganesh@orientindia.net' },
+            { name: 'Subject', value: `Re: General ISP issue [${ticket}]` }
+          ],
+          body: { data: Buffer.from('Hi Ganesh, we checked').toString('base64') }
+        }
+      }]
+    }
+  });
+  try {
+    const sync = await call(app, 'POST', `/api/gmail/sync/${complaint.id}`, { session });
+    assert.equal(sync.res.statusCode, 200);
+    const synced = sync.res.body.messages;
+    assert.equal(synced.length, 2);
+    const surya = synced.find((m) => /surya\.tripathi/.test(m.fromAddr));
+    const ravi = synced.find((m) => /ravi\.verma1/.test(m.fromAddr));
+    assert.equal(surya.direction, 'inbound');
+    assert.equal(ravi.direction, 'inbound');
+    const trail = await call(app, 'GET', `/api/complaints/${complaint.id}/messages`, { session });
+    assert.equal(trail.res.body.messages.length, 2);
+    assert.ok(trail.res.body.messages.every((m) => m.direction !== 'outbound'));
+  } finally {
+    fakeGmail.users.threads.get = prev;
+  }
+});
+
 test('auth: OIDC login route redirects when configured', async () => {
   const { app, store } = await setup();
   await configureOidc(store);
