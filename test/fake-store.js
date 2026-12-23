@@ -1,6 +1,6 @@
 // In-memory implementation of the store interface, for API tests.
 function makeStore() {
-  const db = { users: [], circuits: [], vendors: [], vendorAssets: [], illLinks: [], illPingLog: [], complaints: [], messages: [], settings: {} };
+  const db = { users: [], circuits: [], vendors: [], vendorAssets: [], illLinks: [], illPingLog: [], complaints: [], messages: [], attachments: [], settings: {} };
   let userId = 1;
   let msgId = 1;
   const clone = (o) => (o ? JSON.parse(JSON.stringify(o)) : o);
@@ -161,6 +161,7 @@ function makeStore() {
     async deleteComplaint(id) {
       db.complaints = db.complaints.filter((c) => c.id !== id);
       db.messages = db.messages.filter((m) => m.complaintId !== id);
+      db.attachments = db.attachments.filter((a) => a.complaintId !== id);
     },
 
     async listMessages(complaintId) { return clone(db.messages.filter((m) => m.complaintId === complaintId)); },
@@ -171,6 +172,36 @@ function makeStore() {
         else db.messages.push({ id: msgId++, complaintId, ...m });
       }
       return clone(db.messages.filter((x) => x.complaintId === complaintId));
+    },
+    async saveAttachments(complaintId, gmailMessageId, files) {
+      db.attachments = db.attachments.filter((a) => !(a.complaintId === complaintId && a.gmailMessageId === gmailMessageId));
+      for (const f of files || []) {
+        db.attachments.push({
+          id: `att-${db.attachments.length + 1}-${gmailMessageId}`.slice(0, 36),
+          complaintId,
+          gmailMessageId,
+          filename: f.filename,
+          mime: f.mime,
+          size: f.data.length,
+          inline: !!f.inline,
+          dataB64: Buffer.from(f.data).toString('base64')
+        });
+      }
+    },
+    async listAttachmentMeta(complaintId) {
+      return db.attachments.filter((a) => a.complaintId === complaintId).map((a) => ({
+        id: a.id, complaintId: a.complaintId, gmailMessageId: a.gmailMessageId,
+        filename: a.filename, mime: a.mime, size: a.size, inline: !!a.inline
+      }));
+    },
+    async getAttachment(id) {
+      const row = db.attachments.find((a) => a.id === id);
+      if (!row) return null;
+      return {
+        id: row.id, complaintId: row.complaintId, gmailMessageId: row.gmailMessageId,
+        filename: row.filename, mime: row.mime, size: row.size, inline: !!row.inline,
+        data: Buffer.from(row.dataB64, 'base64')
+      };
     },
 
     async getSetting(k) { return db.settings[k] ?? null; },

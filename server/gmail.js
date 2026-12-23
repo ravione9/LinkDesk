@@ -1,6 +1,8 @@
 const { google } = require('googleapis');
 const settings = require('./settings');
 const { gmailSearchQuery, freshMailText } = require('./mail-util');
+const { formatIst } = require('./time');
+const { extractGmailFiles, annotateMessages } = require('./mail-files');
 
 const READ_SCOPE = settings.GMAIL_READ_SCOPE;
 const COMPOSE_SCOPE = settings.GMAIL_COMPOSE_SCOPE;
@@ -195,7 +197,7 @@ function isInternalMail(fromAddr) {
 
 function stamp(d) {
   if (!d) return 'unknown time';
-  return new Date(d).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  return formatIst(d);
 }
 
 function applyMailSummary(complaint, messages, prevInboundIds) {
@@ -284,6 +286,11 @@ async function collectThreads(store, complaint) {
           direction: fromEmail && desk.has(fromEmail) ? 'outbound' : 'inbound',
           mailbox: meEmail
         };
+        try {
+          row.files = await extractGmailFiles(gmail, msg.id, msg.payload);
+        } catch (e) {
+          row.files = [];
+        }
         messagesById.set(msg.id, row);
         messagesById.set(dedupeKey, row);
       }
@@ -305,7 +312,17 @@ async function syncComplaint(store, complaint) {
     throw new Error(explainGoogleAuthError(err));
   }
   const firstThread = [...threadIds][0] || null;
-  const stored = await store.upsertMessages(complaint.id, messages);
+  const pendingFiles = messages.map((m) => ({ id: m.gmailMessageId, files: m.files || [] }));
+  const stored = await store.upsertMessages(complaint.id, messages.map((m) => {
+    const copy = { ...m };
+    delete copy.files;
+    return copy;
+  }));
+  if (typeof store.saveAttachments === 'function') {
+    for (const item of pendingFiles) {
+      if (item.files.length) await store.saveAttachments(complaint.id, item.id, item.files);
+    }
+  }
   const summary = applyMailSummary(complaint, stored, prevInboundIds);
   await store.updateComplaint(complaint.id, {
     gmailThreadId: firstThread,
@@ -313,7 +330,7 @@ async function syncComplaint(store, complaint) {
     ...summary
   });
   return {
-    messages: stored,
+    messages: await annotateMessages(store, complaint.id, stored),
     threads: threadIds.size,
     mailStatus: summary.mailStatus,
     newInbound: summary.newInbound,
@@ -329,7 +346,12 @@ function formatFromHeader(sender) {
   return name ? `"${name}" <${email}>` : email;
 }
 
-function buildRawMessage({ from, to, cc, subject, body }) {
+function wrapBase64(buf) {
+  return buf.toString('base64').replace(/(.{76})/g, '$1\r\n');
+}
+
+function buildRawMessage({ from, to, cc, subject, body, attachments }) {
+  const files = attachments || [];
   const lines = [];
   if (from) lines.push(`From: ${from}`);
   lines.push(`To: ${(to || []).filter(Boolean).join(', ')}`);
@@ -337,10 +359,30 @@ function buildRawMessage({ from, to, cc, subject, body }) {
   if (ccList.length) lines.push(`Cc: ${ccList.join(', ')}`);
   lines.push(`Subject: ${subject}`);
   lines.push('MIME-Version: 1.0');
+  if (!files.length) {
+    lines.push('Content-Type: text/plain; charset=UTF-8');
+    lines.push('Content-Transfer-Encoding: 7bit');
+    lines.push('');
+    lines.push(String(body ?? ''));
+    return Buffer.from(lines.join('\r\n'), 'utf8').toString('base64url');
+  }
+  const boundary = `linkdesk-${Date.now().toString(16)}`;
+  lines.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+  lines.push('');
+  lines.push(`--${boundary}`);
   lines.push('Content-Type: text/plain; charset=UTF-8');
   lines.push('Content-Transfer-Encoding: 7bit');
   lines.push('');
   lines.push(String(body ?? ''));
+  for (const file of files) {
+    lines.push(`--${boundary}`);
+    lines.push(`Content-Type: ${file.mime}; name="${file.filename}"`);
+    lines.push(`Content-Disposition: attachment; filename="${file.filename}"`);
+    lines.push('Content-Transfer-Encoding: base64');
+    lines.push('');
+    lines.push(wrapBase64(file.data));
+  }
+  lines.push(`--${boundary}--`);
   return Buffer.from(lines.join('\r\n'), 'utf8').toString('base64url');
 }
 
@@ -359,7 +401,8 @@ async function createDraft(store, mail, { mailboxEmail } = {}) {
     to: mail.to,
     cc: mail.cc,
     subject: mail.subject,
-    body: mail.body
+    body: mail.body,
+    attachments: mail.attachments
   });
   let res;
   try {

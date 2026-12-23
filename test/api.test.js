@@ -861,6 +861,8 @@ test('mail: sends complaint via SMTP with ticket in subject', async () => {
   assert.match(lastSmtpMail.subject, /LD-[a-f0-9]{8}/);
   const mailText = lastSmtpMail.text || lastSmtpMail.body || '';
   assert.match(mailText, /LinkDesk-Track-ID/);
+  assert.match(mailText, /IST/);
+  assert.doesNotMatch(mailText, /GMT/);
   assert.equal((mailText.match(/LinkDesk-Track-ID/g) || []).length, 1);
   assert.match(lastSmtpMail.to, /care@airtel\.example/);
   assert.match(lastSmtpMail.from, /ops@lenskart\.com/);
@@ -1022,6 +1024,52 @@ test('mail: follow-up defaults after ISP replied use Re: and the configured mail
   assert.doesNotMatch(def.res.body.body, /\nOp\n/);
   assert.equal(def.res.body.fromEmail, 'ops@lenskart.com');
   assert.equal(def.res.body.fromName, 'Network Ops');
+});
+
+test('mail: a screenshot is sent and can be opened on the ticket', async () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  lastSmtpMail = null;
+  const { app, store } = await setup();
+  await configureSmtp(store);
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const id = res.body.complaint.id;
+  const sent = await call(app, 'POST', '/api/mail/send', {
+    session,
+    body: { complaintId: id, attachments: [{ name: 'shot.png', type: 'image/png', data: png }] }
+  });
+  assert.equal(sent.res.statusCode, 200, JSON.stringify(sent.res.body));
+  assert.equal(lastSmtpMail.attachments.length, 1);
+  assert.equal(lastSmtpMail.attachments[0].filename, 'shot.png');
+  const trail = await call(app, 'GET', `/api/complaints/${id}/messages`, { session });
+  const files = trail.res.body.messages[0].attachments;
+  assert.equal(files.length, 1);
+  assert.equal(files[0].mime, 'image/png');
+  const file = await call(app, 'GET', `/api/complaints/${id}/attachments/${files[0].id}`, { session });
+  assert.equal(file.res.statusCode, 200);
+  assert.ok(Buffer.isBuffer(file.res.body));
+  assert.equal(file.res.body.toString('base64'), png);
+});
+
+test('mail: fetched mail keeps a picture from the body and a file attachment', async () => {
+  const { extractGmailFiles } = require('../server/mail-files');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const pdf = Buffer.from('%PDF-1.1');
+  const gmail = {
+    users: { messages: { attachments: { get: async () => ({ data: { data: pdf.toString('base64url') } }) } } }
+  };
+  const payload = {
+    mimeType: 'multipart/mixed',
+    parts: [
+      { mimeType: 'text/plain', body: { data: Buffer.from('Hi Poola').toString('base64') } },
+      { mimeType: 'text/html', body: { data: Buffer.from(`<img src="data:image/png;base64,${png.toString('base64')}">`).toString('base64') } },
+      { mimeType: 'application/pdf', filename: 'rack.pdf', body: { attachmentId: 'att-pdf' } }
+    ]
+  };
+  const files = await extractGmailFiles(gmail, 'm1', payload);
+  assert.ok(files.some((f) => f.mime === 'image/png' && f.inline));
+  assert.ok(files.some((f) => f.filename === 'rack.pdf'));
 });
 
 test('mail: conversation keeps only the new reply, not the quoted thread', () => {

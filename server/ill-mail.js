@@ -1,7 +1,8 @@
 const { parseEmails, uniqueEmails } = require('./mail-util');
+const { formatIst } = require('./time');
 
 function illDownAlertMail(link, { downSince, alertMinutes = 5 } = {}) {
-  const downStr = downSince ? new Date(downSince).toUTCString() : 'unknown';
+  const downStr = downSince ? formatIst(downSince) : 'unknown';
   const rows = [
     ['Site', link.site],
     link.address ? ['Address', link.address] : null,

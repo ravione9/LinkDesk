@@ -316,6 +316,35 @@ const store = {
     }
     return this.listMessages(complaintId);
   },
+  async saveAttachments(complaintId, gmailMessageId, files) {
+    const crypto = require('crypto');
+    await query('DELETE FROM complaint_attachments WHERE complaintId = ? AND gmailMessageId = ?', [complaintId, gmailMessageId]);
+    for (const f of files || []) {
+      if (!f?.data?.length) continue;
+      await query(`INSERT INTO complaint_attachments
+        (id, complaintId, gmailMessageId, filename, mime, size, inlineFlag, contentId, data)
+        VALUES (?,?,?,?,?,?,?,?,?)`,
+      [crypto.randomUUID(), complaintId, gmailMessageId, f.filename, f.mime, f.data.length, f.inline ? 1 : 0, f.contentId || '', f.data]);
+    }
+  },
+  async listAttachmentMeta(complaintId) {
+    const rows = await query(`SELECT id, complaintId, gmailMessageId, filename, mime, size, inlineFlag
+      FROM complaint_attachments WHERE complaintId = ? ORDER BY createdAt`, [complaintId]);
+    return rows.map((r) => ({
+      id: r.id, complaintId: r.complaintId, gmailMessageId: r.gmailMessageId,
+      filename: r.filename, mime: r.mime, size: r.size, inline: !!r.inlineFlag
+    }));
+  },
+  async getAttachment(id) {
+    const rows = await query('SELECT * FROM complaint_attachments WHERE id = ? LIMIT 1', [id]);
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      id: r.id, complaintId: r.complaintId, gmailMessageId: r.gmailMessageId,
+      filename: r.filename, mime: r.mime, size: r.size, inline: !!r.inlineFlag,
+      data: r.data
+    };
+  },
 
   // settings
   async getSetting(k) {

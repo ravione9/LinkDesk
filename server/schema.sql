@@ -126,6 +126,21 @@ CREATE TABLE IF NOT EXISTS complaint_messages (
   CONSTRAINT fk_messages_complaint FOREIGN KEY (complaintId) REFERENCES complaints(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS complaint_attachments (
+  id              CHAR(36) PRIMARY KEY,
+  complaintId     CHAR(36) NOT NULL,
+  gmailMessageId  VARCHAR(64) NOT NULL,
+  filename        VARCHAR(255) NOT NULL,
+  mime            VARCHAR(120) NOT NULL,
+  size            INT NOT NULL,
+  inlineFlag      TINYINT(1) NOT NULL DEFAULT 0,
+  contentId       VARCHAR(255) DEFAULT '',
+  data            MEDIUMBLOB,
+  createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_att_msg (complaintId, gmailMessageId),
+  CONSTRAINT fk_att_complaint FOREIGN KEY (complaintId) REFERENCES complaints(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS ill_links (
   id                CHAR(36) PRIMARY KEY,
   site              VARCHAR(190) NOT NULL,

@@ -25,7 +25,7 @@ function createApp({ store, sessionMw }) {
     } catch (e) { /* ignore */ }
     next();
   });
-  app.use(express.json({ limit: '3mb' }));
+  app.use(express.json({ limit: '16mb' }));
   app.use((req, res, next) => {
     const accept = String(req.headers['accept-encoding'] || '');
     if (!/\bgzip\b/.test(accept) || typeof res.json !== 'function' || typeof res.setHeader !== 'function') return next();

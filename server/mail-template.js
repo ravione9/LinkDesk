@@ -1,4 +1,5 @@
 const { parseEmails, uniqueEmails } = require('./mail-util');
+const { formatIst } = require('./time');
 
 const TEMPLATES = {
   link_down: {
@@ -124,7 +125,7 @@ function mailFor(complaint, circuit, {
       .filter(Boolean).join(' · ');
   const contact = isVendor ? (vendorAsset || {}) : (circuit || {});
   const track = complaint.mailTrackId || '';
-  const raised = new Date(complaint.raisedAt).toUTCString();
+  const raised = formatIst(complaint.raisedAt);
   const deviceLine = isVendor && (vendorAsset?.deviceBrand || vendorAsset?.deviceModel)
     ? [[vendorAsset.deviceBrand, vendorAsset.deviceModel].filter(Boolean).join(' '), vendorAsset.deviceSerial ? `S/N ${vendorAsset.deviceSerial}` : null].filter(Boolean).join(' · ')
     : '';

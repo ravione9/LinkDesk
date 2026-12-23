@@ -5,9 +5,11 @@ const smtp = require('../smtp');
 const settings = require('../settings');
 const gmailApi = require('../gmail');
 const { parseEmails, uniqueEmails, freshMailText } = require('../mail-util');
+const { formatIst } = require('../time');
+const { parseOutgoingAttachments } = require('../mail-files');
 
 function activityLine(text) {
-  return `[${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC] ${text}`;
+  return `[${formatIst(new Date())}] ${text}`;
 }
 
 async function vendorForComplaint(store, { circuit, vendorAsset, vendor }) {
@@ -93,6 +95,9 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       body = looksInitial ? defaults.body : (custom || defaults.body);
     }
     body = freshMailText(body);
+    let attachments = [];
+    try { attachments = parseOutgoingAttachments(req.body?.attachments); }
+    catch (err) { return res.status(400).json({ error: err.message }); }
     if (!subject) return res.status(400).json({ error: 'Subject is required' });
     if (!to.length) return res.status(400).json({ error: 'At least one To address is required' });
 
@@ -101,12 +106,13 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
     if (ops.bccGmailOnSend) {
       bcc = uniqueEmails([(await gmailApi.listMailboxes(store)).map((b) => b.email)]);
     }
-    const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body });
+    const sent = await smtp.sendComplaintMail(store, { to, cc, bcc, subject, body, attachments });
     const fromAddr = sender.email
       ? (sender.name ? `${sender.name} <${sender.email}>` : sender.email)
       : 'LinkDesk';
+    const storedId = `smtp-${String(sent.messageId || Date.now()).replace(/[<>]/g, '').slice(0, 48)}`;
     await store.upsertMessages(complaint.id, [{
-      gmailMessageId: `smtp-${String(sent.messageId || Date.now()).replace(/[<>]/g, '').slice(0, 48)}`,
+      gmailMessageId: storedId,
       fromAddr,
       toAddr: to.join(', '),
       ccAddr: cc.join(', '),
@@ -116,6 +122,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       sentAt: new Date(),
       direction: 'outbound'
     }]);
+    if (attachments.length) await store.saveAttachments(complaint.id, storedId, attachments);
     const ccSaved = cc.join(', ');
     const activity = String(complaint.mailActivity || '').trim();
     const fromNote = sender.email ? ` from ${sender.email}` : '';
@@ -164,18 +171,22 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       body = looksInitial ? defaults.body : (custom || defaults.body);
     }
     body = freshMailText(body);
+    let attachments = [];
+    try { attachments = parseOutgoingAttachments(req.body?.attachments); }
+    catch (err) { return res.status(400).json({ error: err.message }); }
     if (!subject) return res.status(400).json({ error: 'Subject is required' });
     if (!to.length) return res.status(400).json({ error: 'At least one To address is required' });
 
     const mailboxEmail = sender.email || req.body?.fromMailbox;
     const draft = await gmailApi.createDraft(store, {
-      to, cc, subject, body, from: sender.email ? sender : { email: mailboxEmail }
+      to, cc, subject, body, from: sender.email ? sender : { email: mailboxEmail }, attachments
     }, { mailboxEmail });
     const draftFrom = sender.email
       ? (sender.name ? `${sender.name} <${sender.email}>` : sender.email)
       : (draft.mailbox || 'Gmail');
+    const draftStoredId = `draft-${draft.draftId || Date.now()}`.slice(0, 64);
     await store.upsertMessages(complaint.id, [{
-      gmailMessageId: `draft-${draft.draftId || Date.now()}`.slice(0, 64),
+      gmailMessageId: draftStoredId,
       fromAddr: draftFrom,
       toAddr: to.join(', '),
       ccAddr: cc.join(', '),
@@ -185,6 +196,7 @@ module.exports = function mountMail(app, store, { requireUser, canWrite }) {
       sentAt: new Date(),
       direction: 'outbound'
     }]);
+    if (attachments.length) await store.saveAttachments(complaint.id, draftStoredId, attachments);
 
     const ccSaved = cc.join(', ');
     const activity = String(complaint.mailActivity || '').trim();

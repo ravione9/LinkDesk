@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const settings = require('../settings');
 const { initialMailCcForLink } = require('../mail-template');
+const { istDateKey } = require('../time');
 
 function ticketFor(dateKey, seq) {
   return `CMP-${dateKey}-${String(seq).padStart(2, '0')}`;
@@ -20,7 +21,7 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     const { circuitId, vendorAssetId, issueType, notes } = req.body || {};
     const issue = String(issueType || 'Link down').slice(0, 80);
     const now = new Date();
-    const dateKey = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`;
+    const dateKey = istDateKey(now);
     const seq = (await store.ticketSeq(dateKey)) + 1;
     const mailTrackId = `LD-${crypto.randomBytes(4).toString('hex')}`;
     let complaint;
@@ -153,13 +154,22 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
       }]);
     }
     const { freshMailText } = require('../mail-util');
-    res.json({
-      messages: messages.map((m) => ({
-        ...m,
-        body: freshMailText(m.body),
-        snippet: freshMailText(m.snippet)
-      }))
-    });
+    const { annotateMessages } = require('../mail-files');
+    const shown = await annotateMessages(store, complaint.id, messages.map((m) => ({
+      ...m,
+      body: freshMailText(m.body),
+      snippet: freshMailText(m.snippet)
+    })));
+    res.json({ messages: shown });
+  });
+
+  app.get('/api/complaints/:id/attachments/:attachmentId', requireUser, async (req, res) => {
+    const row = await store.getAttachment(req.params.attachmentId);
+    if (!row || row.complaintId !== req.params.id) return res.status(404).json({ error: 'Attachment not found' });
+    res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${String(row.filename || 'file').replace(/"/g, '')}"`);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(row.data);
   });
 
   app.delete('/api/complaints/:id', requireUser, requireRole('admin'), async (req, res) => {
