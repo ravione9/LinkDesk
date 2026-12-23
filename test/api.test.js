@@ -922,7 +922,20 @@ test('gmail: sync stores the ISP reply in the mail trail', async () => {
   const session = await login(app, 'op@test.com');
   const circuit = await newCircuit(app, session);
   const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
-  const sync = await call(app, 'POST', `/api/gmail/sync/${res.body.complaint.id}`, { session });
+  const ticket = res.body.complaint.ticket;
+  const prevGet = fakeGmail.users.threads.get;
+  fakeGmail.users.threads.get = async ({ id }) => {
+    const thread = await prevGet({ id });
+    const subject = thread.data.messages[0].payload.headers.find((h) => h.name === 'Subject');
+    if (subject) subject.value = `Re: Internet down [${ticket}]`;
+    return thread;
+  };
+  let sync;
+  try {
+    sync = await call(app, 'POST', `/api/gmail/sync/${res.body.complaint.id}`, { session });
+  } finally {
+    fakeGmail.users.threads.get = prevGet;
+  }
   assert.equal(sync.res.statusCode, 200);
   assert.equal(sync.res.body.messages.length, 1);
   assert.equal(sync.res.body.messages[0].direction, 'inbound');
@@ -936,6 +949,66 @@ test('gmail: sync stores the ISP reply in the mail trail', async () => {
   assert.equal(updated.mailStatus, 'isp_replied');
   assert.equal(updated.mailInboundCount, 1);
   assert.match(updated.mailActivity || '', /ISP reply/);
+});
+
+test('gmail: lenskart and dealskart replies are not an ISP reply', async () => {
+  const { isInternalMail } = require('../server/gmail');
+  assert.equal(isInternalMail('Ravi Verma <ravi.verma1@lenskart.in>'), true);
+  assert.equal(isInternalMail('store@fos.lenskart.in'), true);
+  assert.equal(isInternalMail('ravikumar.k@dealskart.com'), true);
+  assert.equal(isInternalMail('NOC <noc@isp.example>'), false);
+  const prev = fakeGmail.users.threads.get;
+  const { app, store } = await setup();
+  await configureGmail(store);
+  await store.setSetting('gmailTokens', JSON.stringify({ refresh_token: 'x' }));
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const ticket = res.body.complaint.ticket;
+  fakeGmail.users.threads.get = async ({ id }) => ({
+    data: {
+      messages: [{
+        id: 'm-lk',
+        threadId: id,
+        internalDate: String(Date.now()),
+        snippet: 'Checking from our side',
+        payload: {
+          mimeType: 'text/plain',
+          headers: [
+            { name: 'From', value: 'Ravi <ravi.verma1@lenskart.in>' },
+            { name: 'To', value: 'ops@lenskart.com' },
+            { name: 'Subject', value: `Re: Internet down [${ticket}]` }
+          ],
+          body: { data: Buffer.from('Checking from our side.').toString('base64') }
+        }
+      }, {
+        id: 'm-dk',
+        threadId: id,
+        internalDate: String(Date.now()),
+        snippet: 'Noted',
+        payload: {
+          mimeType: 'text/plain',
+          headers: [
+            { name: 'From', value: 'Kumar <ravikumar.k@dealskart.com>' },
+            { name: 'To', value: 'ops@lenskart.com' },
+            { name: 'Subject', value: `Re: Internet down [${ticket}]` }
+          ],
+          body: { data: Buffer.from('Noted from Dealskart.').toString('base64') }
+        }
+      }]
+    }
+  });
+  try {
+    const sync = await call(app, 'POST', `/api/gmail/sync/${res.body.complaint.id}`, { session });
+    assert.equal(sync.res.statusCode, 200);
+    assert.equal(sync.res.body.messages.length, 2);
+    const updated = await store.getComplaint(res.body.complaint.id);
+    assert.equal(updated.mailStatus, 'awaiting_isp');
+    assert.equal(updated.mailInboundCount, 0);
+    assert.doesNotMatch(updated.mailActivity || '', /ISP \(/);
+  } finally {
+    fakeGmail.users.threads.get = prev;
+  }
 });
 
 test('auth: OIDC login route redirects when configured', async () => {

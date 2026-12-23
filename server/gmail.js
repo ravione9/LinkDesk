@@ -176,6 +176,23 @@ function extractText(payload) {
   return '';
 }
 
+const INTERNAL_MAIL_DOMAINS = ['lenskart.com', 'lenskart.in', 'dealskart.com', 'dealskart.in'];
+
+function senderEmail(fromAddr) {
+  const raw = String(fromAddr || '');
+  const bracket = raw.match(/<([^>]+)>/);
+  const email = (bracket ? bracket[1] : raw).trim().toLowerCase();
+  return email;
+}
+
+function isInternalMail(fromAddr) {
+  const email = senderEmail(fromAddr);
+  const at = email.lastIndexOf('@');
+  if (at < 0) return false;
+  const host = email.slice(at + 1);
+  return INTERNAL_MAIL_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
 function messageMatches(msg, complaint) {
   const hay = `${msg.subject || ''} ${msg.body || ''} ${msg.snippet || ''}`.toLowerCase();
   return trackTerms(complaint).some((t) => hay.includes(String(t).toLowerCase()));
@@ -188,17 +205,18 @@ function stamp(d) {
 
 function applyMailSummary(complaint, messages, prevInboundIds) {
   const inbound = messages.filter((m) => m.direction === 'inbound');
+  const ispInbound = inbound.filter((m) => !isInternalMail(m.fromAddr));
   const outbound = messages.filter((m) => m.direction === 'outbound');
   const sorted = messages.slice().sort((a, b) => new Date(b.sentAt || 0) - new Date(a.sentAt || 0));
   const latest = sorted[0] || null;
-  const latestInbound = inbound.slice().sort((a, b) => new Date(b.sentAt || 0) - new Date(a.sentAt || 0))[0] || null;
+  const latestInbound = ispInbound.slice().sort((a, b) => new Date(b.sentAt || 0) - new Date(a.sentAt || 0))[0] || null;
   let mailStatus = 'none';
-  if (inbound.length) mailStatus = 'isp_replied';
-  else if (outbound.length) mailStatus = 'awaiting_isp';
+  if (ispInbound.length) mailStatus = 'isp_replied';
+  else if (outbound.length || inbound.length) mailStatus = 'awaiting_isp';
 
   let mailActivity = String(complaint.mailActivity || '').trim();
   const lines = [];
-  for (const m of inbound) {
+  for (const m of ispInbound) {
     if (prevInboundIds.has(m.gmailMessageId)) continue;
     const preview = (m.snippet || m.body || '').replace(/\s+/g, ' ').trim().slice(0, 240);
     lines.push(`[${stamp(m.sentAt)}] ISP (${m.fromAddr || 'unknown'}): ${preview}`);
@@ -209,7 +227,7 @@ function applyMailSummary(complaint, messages, prevInboundIds) {
     mailStatus,
     lastMailAt: latestInbound?.sentAt || latest?.sentAt || null,
     lastMailSnippet: (latestInbound?.snippet || latestInbound?.body || latest?.snippet || '').slice(0, 512),
-    mailInboundCount: inbound.length,
+    mailInboundCount: ispInbound.length,
     mailActivity,
     newInbound: lines.length
   };
@@ -373,5 +391,6 @@ module.exports = {
   syncComplaint,
   syncOpenComplaints,
   createDraft,
-  explainGoogleAuthError
+  explainGoogleAuthError,
+  isInternalMail
 };
