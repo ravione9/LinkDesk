@@ -1012,6 +1012,63 @@ test('gmail: lenskart and dealskart replies are not an ISP reply', async () => {
   }
 });
 
+test('gmail: a later Lenskart reply clears ISP replied', async () => {
+  const prev = fakeGmail.users.threads.get;
+  const { app, store } = await setup();
+  await configureGmail(store);
+  await store.setSetting('gmailTokens', JSON.stringify({ refresh_token: 'x' }));
+  const session = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, session);
+  const { res } = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const ticket = res.body.complaint.ticket;
+  const older = String(Date.now() - 10 * 60 * 1000);
+  const newer = String(Date.now());
+  fakeGmail.users.threads.get = async ({ id }) => ({
+    data: {
+      messages: [{
+        id: 'm-isp',
+        threadId: id,
+        internalDate: older,
+        snippet: 'Please share the store manager contact',
+        payload: {
+          mimeType: 'text/plain',
+          headers: [
+            { name: 'From', value: 'Service | Fishers <servicedesk@fisherstele.com>' },
+            { name: 'To', value: 'ops@lenskart.com' },
+            { name: 'Subject', value: `Re: Internet down [${ticket}]` }
+          ],
+          body: { data: Buffer.from('Please share the store manager contact.').toString('base64') }
+        }
+      }, {
+        id: 'm-sunil',
+        threadId: id,
+        internalDate: newer,
+        snippet: 'PFB SM contact details',
+        payload: {
+          mimeType: 'text/plain',
+          headers: [
+            { name: 'From', value: 'Sunil Panchal <sunil.panchal@lenskart.com>' },
+            { name: 'To', value: 'Service | Fishers <servicedesk@fisherstele.com>' },
+            { name: 'Subject', value: `Re: Internet down [${ticket}]` }
+          ],
+          body: { data: Buffer.from('PFB SM contact details.').toString('base64') }
+        }
+      }]
+    }
+  });
+  try {
+    const sync = await call(app, 'POST', `/api/gmail/sync/${res.body.complaint.id}`, { session });
+    assert.equal(sync.res.statusCode, 200);
+    const updated = await store.getComplaint(res.body.complaint.id);
+    assert.equal(updated.mailStatus, 'awaiting_isp');
+    assert.equal(updated.mailInboundCount, 1);
+    assert.match(updated.lastMailSnippet || '', /SM contact/);
+    assert.match(updated.mailActivity || '', /fisherstele.com/);
+  } finally {
+    fakeGmail.users.threads.get = prev;
+  }
+});
+
 test('auth: OIDC login route redirects when configured', async () => {
   const { app, store } = await setup();
   await configureOidc(store);

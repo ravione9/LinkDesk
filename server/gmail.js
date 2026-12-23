@@ -209,9 +209,9 @@ function applyMailSummary(complaint, messages, prevInboundIds) {
   const outbound = messages.filter((m) => m.direction === 'outbound');
   const sorted = messages.slice().sort((a, b) => new Date(b.sentAt || 0) - new Date(a.sentAt || 0));
   const latest = sorted[0] || null;
-  const latestInbound = ispInbound.slice().sort((a, b) => new Date(b.sentAt || 0) - new Date(a.sentAt || 0))[0] || null;
+  const latestIsIsp = !!(latest && latest.direction === 'inbound' && !isInternalMail(latest.fromAddr));
   let mailStatus = 'none';
-  if (ispInbound.length) mailStatus = 'isp_replied';
+  if (latestIsIsp) mailStatus = 'isp_replied';
   else if (outbound.length || inbound.length) mailStatus = 'awaiting_isp';
 
   let mailActivity = String(complaint.mailActivity || '').trim();
@@ -225,8 +225,8 @@ function applyMailSummary(complaint, messages, prevInboundIds) {
 
   return {
     mailStatus,
-    lastMailAt: latestInbound?.sentAt || latest?.sentAt || null,
-    lastMailSnippet: (latestInbound?.snippet || latestInbound?.body || latest?.snippet || '').slice(0, 512),
+    lastMailAt: latest?.sentAt || null,
+    lastMailSnippet: (latest?.snippet || latest?.body || '').slice(0, 512),
     mailInboundCount: ispInbound.length,
     mailActivity,
     newInbound: lines.length
