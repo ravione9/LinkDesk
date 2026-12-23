@@ -2,10 +2,10 @@ const crypto = require('crypto');
 
 const { parseActiveFlag } = require('../circuit-csv');
 
-const FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'active'];
+const FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'lineId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'remark', 'active'];
 
 const MAX = {
-  site: 190, isp: 190, accountId: 120, linkType: 60, plan: 190, ipAddress: 120,
+  site: 190, isp: 190, accountId: 120, lineId: 120, linkType: 60, plan: 190, ipAddress: 120, remark: 2000,
   siteEmail: 4000, smName: 190, smPhone: 120, supportEmail: 4000, supportPhone: 120, escalationEmail: 4000,
   address: 4000, notes: 8000
 };
@@ -157,6 +157,7 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
       smPhone: '',
       isp: 'AIRTEL',
       accountId: '7949232469',
+      lineId: 'DSL445566',
       linkType: 'Broadband',
       plan: '',
       bandwidthMbps: 300,
@@ -166,7 +167,8 @@ module.exports = function mountCircuits(app, store, { requireUser, canWrite, req
       supportEmail: 'care@isp.com',
       supportPhone: '1800-123-456',
       escalationEmail: 'nodal@isp.com',
-      notes: 'Router rack 2'
+      notes: 'Router rack 2',
+      remark: 'Airtel account and DSL ID are both required'
     });
     const sampleVendor = vendorAssetToExportRow({
       site: 'Store Pune FC',

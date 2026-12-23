@@ -50,6 +50,15 @@ const HEADER_MAP = {
   'internet account no': 'accountId',
   'internet account': 'accountId',
   account_no: 'accountId',
+  wifi_dsl_id: 'lineId',
+  wifi_id: 'lineId',
+  dsl_id: 'lineId',
+  'wifi id': 'lineId',
+  'dsl id': 'lineId',
+  'wifi / dsl id': 'lineId',
+  'wifi/dsl id': 'lineId',
+  'dsl no': 'lineId',
+  'dsl number': 'lineId',
   plan: 'plan',
   bandwidth_mbps: 'bandwidthMbps',
   bandwidth: 'bandwidthMbps',
@@ -88,6 +97,9 @@ const HEADER_MAP = {
   'lenskart escalation': 'escalationEmail',
   'store escalation': 'escalationEmail',
   notes: 'notes',
+  remark: 'remark',
+  remarks: 'remark',
+  'circuit remark': 'remark',
   vendor_name: 'vendorName',
   vendor: 'vendorName',
   msp: 'vendorName',
@@ -276,9 +288,9 @@ function parseInventoryRow(row) {
 }
 
 const EXPORT_HEADERS = [
-  'site', 'address', 'site_email', 'sm_name', 'sm_number', 'isp', 'account_id', 'link_type',
+  'site', 'address', 'site_email', 'sm_name', 'sm_number', 'isp', 'account_id', 'wifi_dsl_id', 'link_type',
   'plan', 'bandwidth_mbps', 'ip_address', 'monthly_cost', 'renewal_date',
-  'support_email', 'support_phone', 'escalation_email', 'notes',
+  'support_email', 'support_phone', 'escalation_email', 'notes', 'remark',
   'vendor_name', 'service_category', 'service_label', 'link_count', 'device_brand', 'device_model',
   'device_serial', 'vendor_ref', 'active'
 ];
@@ -292,6 +304,7 @@ function circuitToExportRow(c) {
     sm_number: c.smPhone || '',
     isp: c.isp || '',
     account_id: c.accountId || '',
+    wifi_dsl_id: c.lineId || '',
     link_type: c.linkType || '',
     plan: c.plan || '',
     bandwidth_mbps: c.bandwidthMbps != null ? c.bandwidthMbps : '',
@@ -302,6 +315,7 @@ function circuitToExportRow(c) {
     support_phone: c.supportPhone || '',
     escalation_email: c.escalationEmail || '',
     notes: c.notes || '',
+    remark: c.remark || '',
     vendor_name: '',
     service_category: '',
     service_label: '',

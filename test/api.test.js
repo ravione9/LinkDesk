@@ -337,6 +337,39 @@ test('ill: create, CSV template, and bootstrap list', async () => {
   assert.equal(boot.res.body.illLinks.length, 1);
 });
 
+test('circuits: wifi/dsl id and remark are stored, mailed, and imported', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'admin@test.com');
+  const circuit = await newCircuit(app, session, { lineId: 'DSL445566', remark: 'Rack 2' });
+  assert.equal(circuit.lineId, 'DSL445566');
+  assert.equal(circuit.remark, 'Rack 2');
+  const raised = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const def = await call(app, 'GET', `/api/mail/defaults/${raised.res.body.complaint.id}?reply=0`, { session });
+  assert.match(def.res.body.subject, /A\/c 432109876/);
+  assert.match(def.res.body.subject, /WiFi\/DSL DSL445566/);
+  assert.match(def.res.body.body, /WiFi \/ DSL ID: DSL445566/);
+  assert.match(def.res.body.body, /Remark: Rack 2/);
+  const blank = await newCircuit(app, session, { site: 'HO-2', accountId: '999' });
+  const raised2 = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: blank.id, issueType: 'Link down' } });
+  const def2 = await call(app, 'GET', `/api/mail/defaults/${raised2.res.body.complaint.id}?reply=0`, { session });
+  assert.doesNotMatch(def2.res.body.subject, /WiFi\/DSL/);
+  assert.doesNotMatch(def2.res.body.body, /WiFi \/ DSL ID/);
+  const imp = await call(app, 'POST', '/api/circuits/import', {
+    session,
+    body: {
+      mode: 'upsert',
+      csvColumns: ['site', 'isp', 'account_id', 'dsl_id', 'remark', 'link_type'],
+      rows: [{ site: 'HO Bangalore', isp: 'Airtel', account_id: '432109876', dsl_id: 'DSL999', remark: 'Updated', link_type: 'Fiber' }]
+    }
+  });
+  assert.equal(imp.res.statusCode, 200, JSON.stringify(imp.res.body));
+  const list = await call(app, 'GET', '/api/circuits', { session });
+  const row = list.res.body.circuits.find((c) => c.accountId === '432109876');
+  assert.equal(row.lineId, 'DSL999');
+  assert.equal(row.remark, 'Updated');
+  assert.equal(row.supportEmail, 'care@airtel.example');
+});
+
 test('circuits: create, validate and list', async () => {
   const { app } = await setup();
   const session = await login(app, 'admin@test.com');

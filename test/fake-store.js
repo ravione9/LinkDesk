@@ -33,7 +33,7 @@ function makeStore() {
     async listCircuits() { return clone(sortBy(db.circuits, 'site')); },
     async getCircuit(id) { return clone(db.circuits.find((c) => c.id === id) || null); },
     async createCircuit(c) {
-      const circuit = { accountId: '', linkType: 'Fiber', plan: '', bandwidthMbps: null, ipAddress: '', monthlyCost: null,
+      const circuit = { accountId: '', lineId: '', linkType: 'Fiber', plan: '', bandwidthMbps: null, ipAddress: '', monthlyCost: null, remark: '',
         renewalDate: null, supportEmail: '', supportPhone: '', escalationEmail: '', notes: '', downSince: null, active: true, ...c };
       circuit.active = !(circuit.active === false || circuit.active === 0 || circuit.active === '0');
       db.circuits.push(circuit);

@@ -514,6 +514,8 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
           <div class="field"><label for="f-vserial">Serial</label><input id="f-vserial"></div>
         </div>
         <div class="field"><label for="f-acct" id="f-acct-lbl">Account / customer ID</label><input id="f-acct" placeholder="e.g. 432109876"></div>
+        <div class="field" id="f-line-wrap"><label for="f-line">WiFi ID / DSL ID</label><input id="f-line" placeholder="Airtel DSL ID or WiFi ID, if the ISP gives a second ID"></div>
+        <div class="field wide" id="f-remark-wrap"><label for="f-remark">Remark</label><input id="f-remark" placeholder="Shown on the circuit and in the complaint mail when filled"></div>
         <div class="field"><label for="f-type">Link type</label>
           <select id="f-type"><option>Fiber</option><option>SIM</option><option>Cable</option><option>Wireless (RF)</option><option>Other</option></select></div>
         <div class="field"><label for="f-plan">Plan name</label><input id="f-plan" placeholder="e.g. Business Fiber 300"></div>
@@ -781,7 +783,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad2=n=>String(n).padStart(2,"0");
-const CIRCUIT_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","link_type","plan","bandwidth_mbps","ip_address","monthly_cost","renewal_date","support_email","support_phone","escalation_email","notes","vendor_name","service_category","service_label","link_count","device_brand","device_model","device_serial","vendor_ref","active"];
+const CIRCUIT_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","wifi_dsl_id","link_type","plan","bandwidth_mbps","ip_address","monthly_cost","renewal_date","support_email","support_phone","escalation_email","notes","remark","vendor_name","service_category","service_label","link_count","device_brand","device_model","device_serial","vendor_ref","active"];
 const ILL_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","plan","bandwidth_mbps","ping_host","support_email","support_phone","escalation_email","mail_from_name","mail_from_email","notes"];
 const TAB_STORAGE_KEY="linkdesk-tab";
 const VALID_TABS=new Set(["overview","circuits","sims","ill","complaints","maillog"]);
@@ -955,7 +957,8 @@ function renderDrawerCircuit(c,cmp,a){
   const plan=[c.plan,c.bandwidthMbps?c.bandwidthMbps+" Mbps":"",c.linkType].filter(Boolean).join(" · ");
   body.innerHTML=[
     detailCell("Site",c.site),detailCell("ISP",c.isp),
-    detailCell("Account ID",c.accountId),detailCell("Plan",plan),
+    detailCell("Account ID",c.accountId),detailCell("WiFi / DSL ID",c.lineId),detailCell("Plan",plan),
+    c.remark?detailCell("Remark",c.remark,true):"",
     detailCell("Static IP",c.ipAddress),detailCell("Renewal",c.renewalDate?fmtD(c.renewalDate):""),
     detailCell("Site email",c.siteEmail),detailCell("SM",c.smName?c.smName+(c.smPhone?" · "+c.smPhone:""):""),
     c.address?detailCell("Address",c.address,true):"",
@@ -1297,7 +1300,7 @@ function circuitFiltered(mode){
     if(!q)return true;
     const code=storeCodeQuery(q);
     if(code)return displaySiteCode(row.site)===code;
-    const hay=(row.site+" "+(row.isp||row.vendorName||"")+" "+(row.accountId||"")+" "+(row.address||"")+" "+(row.siteEmail||"")+" "+(row.smName||"")+" "+(row.deviceBrand||"")+" "+(row.label||"")).toLowerCase();
+    const hay=(row.site+" "+(row.isp||row.vendorName||"")+" "+(row.accountId||"")+" "+(row.lineId||"")+" "+(row.remark||"")+" "+(row.address||"")+" "+(row.siteEmail||"")+" "+(row.smName||"")+" "+(row.deviceBrand||"")+" "+(row.label||"")).toLowerCase();
     return hay.includes(q);
   });
 }
@@ -1336,7 +1339,7 @@ function renderLinkTable(mode){
   if(cm)cm.textContent=`${list.length.toLocaleString()} shown · ${downN} down · ${upN} up`;
   body.innerHTML=`<div class="tablewrap circuits"><table>
     <thead><tr>
-      <th>Status</th><th>Site</th><th>Provider</th><th>Account no</th><th>Plan</th><th>Site contact</th><th>Support</th><th>Actions</th>
+      <th>Status</th><th>Site</th><th>Provider</th><th>Account no</th><th>WiFi / DSL ID</th><th>Plan</th><th>Remark</th><th>Site contact</th><th>Support</th><th>Actions</th>
     </tr></thead>
     <tbody>${page.map(r=>inventoryTableRow(r,openNFor(r))).join("")}</tbody>
   </table></div>
@@ -1572,7 +1575,9 @@ function inventoryTableRow(row,openN){
     <td><b>${esc(displaySiteCode(row.site))}</b>${row.address?`<br><span class="muted" style="font-size:11px">${esc(String(row.address).slice(0,80))}${String(row.address).length>80?"…":""}</span>`:""}</td>
     <td>${provider}</td>
     <td class="mono">${esc(row.accountId||"—")}</td>
+    <td class="mono">${row.lineId?esc(row.lineId):`<span class="muted">—</span>`}</td>
     <td>${planBits?esc(planBits):`<span class="muted">—</span>`}</td>
+    <td style="font-size:12px">${row.remark?esc(row.remark):`<span class="muted">—</span>`}</td>
     <td style="font-size:12px">${row.siteEmail?esc(row.siteEmail):"<span class='muted'>—</span>"}${sm?`<br><span class="muted" style="font-size:11px">${esc(sm)}</span>`:""}</td>
     <td style="font-size:12px" class="mono">${esc(row.supportEmail||"—")}</td>
     <td><select class="row-act" onchange="inventoryRowAction(this,'${kind}','${esc(id)}')">${inventoryActionOptions(row,down)}</select></td>
@@ -1607,6 +1612,8 @@ function onCircuitSourceChange(){
   const isp=$("f-isp");isp.required=!vendor;
   $("f-acct-lbl").textContent=vendor?"Vendor contract ref":"Account / customer ID";
   ["f-type","f-ip","f-cost","f-renew"].forEach(id=>{const el=$(id);if(el?.closest(".field"))el.closest(".field").hidden=vendor;});
+  ["f-line-wrap","f-remark-wrap"].forEach(id=>{const el=$(id);if(el)el.hidden=vendor;});
+  if(vendor){$("f-line").value="";$("f-remark").value="";}
   if(vendor){
     fillVendorSelect("f-vendor",$("f-vendor").value||null);
     if(!$("f-vendor").value&&state.vendors[0]){$("f-vendor").value=state.vendors[0].id;applyVendorContacts();}
@@ -1817,6 +1824,7 @@ function openCircuitForm(id,opts){
     $("f-address").value=a.address||"";$("f-sitemail").value=a.siteEmail||"";
     $("f-smname").value=a.smName||"";$("f-smphone").value=a.smPhone||"";
     $("f-notes").value=a.notes||"";
+    $("f-line").value="";$("f-remark").value="";
     $("f-active").value=isLive(a)?"1":"0";
     $("f-source").disabled=true;
     if(!a.supportEmail)applyVendorContacts();
@@ -1824,7 +1832,7 @@ function openCircuitForm(id,opts){
     $("f-source").value="isp";
     onCircuitSourceChange();
     $("f-kind").value="circuit";$("f-id").value=c.id;
-    $("f-site").value=c.site||"";$("f-isp").value=c.isp||"";$("f-acct").value=c.accountId||"";
+    $("f-site").value=c.site||"";$("f-isp").value=c.isp||"";$("f-acct").value=c.accountId||"";$("f-line").value=c.lineId||"";$("f-remark").value=c.remark||"";
     $("f-address").value=c.address||"";$("f-sitemail").value=c.siteEmail||"";$("f-smname").value=c.smName||"";$("f-smphone").value=c.smPhone||"";
     $("f-type").value=c.linkType||"Fiber";
     if($("f-type").value!==(c.linkType||"Fiber"))$("f-type").value=isSimCircuit(c)?"SIM":"Fiber";
@@ -1837,6 +1845,7 @@ function openCircuitForm(id,opts){
     $("f-source").disabled=true;
   }else{
     $("f-id").value="";
+    $("f-line").value="";$("f-remark").value="";
     $("f-source").value=opts?.vendorMode?"vendor":"isp";
     onCircuitSourceChange();
     if(opts?.sim){$("f-type").value="SIM";$("f-plan").value="Mobile SIM";$("mC-t").textContent="Add SIM";}
@@ -1870,10 +1879,10 @@ async function saveCircuit(ev){
     }else{
       const data={site:$("f-site").value.trim(),address:$("f-address").value.trim(),siteEmail:$("f-sitemail").value.trim(),
         smName:$("f-smname").value.trim(),smPhone:$("f-smphone").value.trim(),
-        isp:$("f-isp").value.trim(),accountId:$("f-acct").value.trim(),linkType:$("f-type").value,
+        isp:$("f-isp").value.trim(),accountId:$("f-acct").value.trim(),lineId:$("f-line").value.trim(),linkType:$("f-type").value,
         plan:$("f-plan").value.trim(),bandwidthMbps:$("f-bw").value?Number($("f-bw").value):null,ipAddress:$("f-ip").value.trim(),
         monthlyCost:$("f-cost").value?Number($("f-cost").value):null,renewalDate:$("f-renew").value||null,supportEmail:$("f-email").value.trim(),
-        supportPhone:$("f-phone").value.trim(),escalationEmail:$("f-esc").value.trim(),notes:$("f-notes").value.trim(),
+        supportPhone:$("f-phone").value.trim(),escalationEmail:$("f-esc").value.trim(),notes:$("f-notes").value.trim(),remark:$("f-remark").value.trim(),
         active:$("f-active").value==="1"};
       if(id)await api("/api/circuits/"+id,{method:"PUT",body:data});
       else await api("/api/circuits",{method:"POST",body:data});
@@ -1931,12 +1940,14 @@ function emailFor(c,cmp){
   const planLine=[c?.plan,c?.bandwidthMbps?c.bandwidthMbps+" Mbps":null,c?.linkType].filter(Boolean).join(" · ");
   const rows=[["Site",cmp.site],["ISP",cmp.isp],
     cmp.accountId?["Account / Customer ID",cmp.accountId]:null,
+    c?.lineId?["WiFi / DSL ID",c.lineId]:null,
+    c?.remark?["Remark",c.remark]:null,
     planLine?["Plan",planLine]:null,
     c?.ipAddress?["Static IP",c.ipAddress]:null,
     ["Down since",fmtDT(cmp.raisedAt)],
     ["Our ticket ref",cmp.ticket],
     cmp.notes?["Note",cmp.notes]:null].filter(Boolean);
-  const subject=`Internet down — ${cmp.site} (${cmp.isp}${cmp.accountId?", A/c "+cmp.accountId:""}) [${cmp.ticket}]`;
+  const subject=`Internet down — ${cmp.site} (${cmp.isp}${cmp.accountId?", A/c "+cmp.accountId:""}${c?.lineId?", WiFi/DSL "+c.lineId:""}) [${cmp.ticket}]`;
   const body="Hi team,\n\nOur internet link is down. Requesting urgent restoration.\n\n"
     +rows.map(([k,v])=>k+": "+v).join("\n")
     +"\n\nPlease share an update and the expected restoration time.\n\nThanks,\nNetwork Ops";
@@ -2752,24 +2763,24 @@ function exportComplaintsCSV(){
   downloadCsv(rows,"linkdesk-complaints-"+new Date().toISOString().slice(0,10)+".csv");
 }
 function downloadCircuitCsvTemplate(){
-  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","","","1"];
-  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","","","1"];
+  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","DSL445566","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","Router in server room","","","","","","","","","1"];
+  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","","SIM","Mobile SIM","","","","","","","","","","","","","","","","","","1"];
   downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim],"linkdesk-circuit-template.csv");
-  toast("Circuit template: one row per ISP link. Put the store address in address. Leave vendor columns blank.","ok");
+  toast("Circuit template: account_id is the account number. wifi_dsl_id is the second ID (Airtel DSL ID or WiFi ID). Leave vendor columns blank.","ok");
 }
 function downloadSdwanCsvTemplate(){
-  const dual=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK","1"];
-  const airtel=["LKST2001","BKC MUMBAI","bkc.mumbai@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","sdwan-noc@airtel.com","","","","Airtel SDWAN","managed_link","SINGLE LINK","1","","","","SINGLE LINK","1"];
+  const dual=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK","1"];
+  const airtel=["LKST2001","BKC MUMBAI","bkc.mumbai@fos.lenskart.in","","","","","","SDWAN","SDWAN","","","","","sdwan-noc@airtel.com","","","","","Airtel SDWAN","managed_link","SINGLE LINK","1","","","","SINGLE LINK","1"];
   downloadCsv([CIRCUIT_CSV_HEADERS,dual,airtel],"linkdesk-sdwan-template.csv");
   toast("SD-WAN template: vendor_name + service_label. Support emails go in support_email, not the service name.","ok");
 }
 function downloadFullCsvTemplate(){
-  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","Webvines Services (OPC) Private Limited","1005","Broadband","","300","","","","eblij@webvines.in, hello@webvines.in","1800-xxx","","","","","","","","","","","1"];
-  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","SIM","Mobile SIM","","","","","","","","","","","","","","","","","1"];
-  const sdwan=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK","1"];
-  const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","Managed FW","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421","1"];
+  const isp=["LKST4543","HINJAWADI PUNE STORE","hinjawadi.pune@fos.lenskart.in","","","AIRTEL","7949232469","DSL445566","Broadband","","300","","","","care@airtel.com","1800-xxx","","","Airtel account number and DSL ID","","","","","","","","","1"];
+  const sim=["LKST1000","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","Vodafone","9071026148","","SIM","Mobile SIM","","","","","","","","","","","","","","","","","","1"];
+  const sdwan=["LKST1013","MOHALI PHASE 10","phase10.mohali@fos.lenskart.in","","","","","","SDWAN","SDWAN","","","","","support-lenskart@orientindia.net","","","","","Athena","managed_link","DUAL LINK","1","","","","DUAL LINK","1"];
+  const vendor=["Store Pune FC","FC Road Pune","pune.fc@company.com","Amit","919999999999","","","","","Managed FW","","","","","","","","","","Netsol MSP","firewall","Branch FortiGate","1","Fortinet","FG-60F","FG60F12345","NS-88421","1"];
   downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim,sdwan,vendor],"linkdesk-inventory-template.csv");
-  toast("Full template: Broadband/SIM rows use isp. SD-WAN rows use vendor_name. Address updates every link at that store.","ok");
+  toast("Full template: Broadband/SIM rows use isp plus account_id and wifi_dsl_id. SD-WAN rows use vendor_name.","ok");
 }
 function exportSimsCSV(){exportInventoryCSV("sim","linkdesk-sims-");}
 function exportCircuitsCSV(){exportInventoryCSV("circuit","linkdesk-inventory-");}
@@ -2779,16 +2790,16 @@ function exportInventoryCSV(mode,prefix){
     if(row._kind==="vendor"){
       const a=state.vendorAssets.find(x=>x.id===row.id)||row;
       rows.push([
-        a.site,a.address||"",a.siteEmail||"",a.smName||"",a.smPhone||"","","","",a.plan||"",
-        a.bandwidthMbps??"","","","",a.supportEmail||"",a.supportPhone||"",a.escalationEmail||"",a.notes||"",
+        a.site,a.address||"",a.siteEmail||"",a.smName||"",a.smPhone||"","","","","",a.plan||"",
+        a.bandwidthMbps??"","","","",a.supportEmail||"",a.supportPhone||"",a.escalationEmail||"",a.notes||"","",
         a.vendorName||"",a.category||"",a.label||"",a.quantity??1,a.deviceBrand||"",a.deviceModel||"",
         a.deviceSerial||"",a.vendorRef||"",isLive(a)?"1":"0"
       ]);
     }else{
       rows.push([
-        row.site,row.address||"",row.siteEmail||"",row.smName||"",row.smPhone||"",row.isp,row.accountId||"",row.linkType||"",row.plan||"",
+        row.site,row.address||"",row.siteEmail||"",row.smName||"",row.smPhone||"",row.isp,row.accountId||"",row.lineId||"",row.linkType||"",row.plan||"",
         row.bandwidthMbps??"",row.ipAddress||"",row.monthlyCost??"",row.renewalDate||"",row.supportEmail||"",row.supportPhone||"",
-        row.escalationEmail||"",row.notes||"","","","","","","","",isLive(row)?"1":"0"
+        row.escalationEmail||"",row.notes||"",row.remark||"","","","","","","","","",isLive(row)?"1":"0"
       ]);
     }
   });

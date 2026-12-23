@@ -140,7 +140,9 @@ function mailFor(complaint, circuit, {
     isVendor && vendorAsset?.label ? ['Service name', vendorAsset.label] : null,
     isVendor && vendorAsset?.quantity > 1 ? ['Quantity / links', String(vendorAsset.quantity)] : null,
     deviceLine ? ['Device', deviceLine] : null,
-    complaint.accountId ? ['Vendor ref / ID', complaint.accountId] : null,
+    complaint.accountId ? [isVendor ? 'Vendor ref / ID' : 'Account / Customer ID', complaint.accountId] : null,
+    !isVendor && circuit?.lineId ? ['WiFi / DSL ID', circuit.lineId] : null,
+    !isVendor && circuit?.remark ? ['Remark', circuit.remark] : null,
     planLine ? ['Plan', planLine] : null,
     !isVendor && circuit?.ipAddress ? ['Static IP', circuit.ipAddress] : null,
     ['Issue type', tpl.label],
@@ -149,13 +151,14 @@ function mailFor(complaint, circuit, {
     complaint.notes ? ['Note', complaint.notes] : null
   ].filter(Boolean);
   const acct = complaint.accountId ? `, A/c ${complaint.accountId}` : '';
+  const lineBit = !isVendor && circuit?.lineId ? `, WiFi/DSL ${circuit.lineId}` : '';
   const trackSub = track ? ` | ${track}` : '';
   const party = isVendor ? 'vendor service' : 'internet link';
   const opening = isVendor
     ? `We are reporting an issue with a ${party} managed by your team.`
     : tpl.opening;
   const subjectPrefix = isVendor ? (tpl.label || 'Service issue') : tpl.subjectPrefix;
-  const subject = `${subjectPrefix} — ${complaint.site} (${complaint.isp}${acct}) [${complaint.ticket}${trackSub}]`;
+  const subject = `${subjectPrefix} — ${complaint.site} (${complaint.isp}${acct}${lineBit}) [${complaint.ticket}${trackSub}]`;
   const body = `Hi team,\n\n${opening}\n\n`
     + rows.map(([k, v]) => `${k}: ${v}`).join('\n')
     + (track ? `\n\n---\nLinkDesk-Track-ID: ${track}\n` : '\n')

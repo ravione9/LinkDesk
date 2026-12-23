@@ -24,11 +24,11 @@ function mapUser(r) {
 function mapCircuit(r) {
   return r && {
     id: r.id, site: r.site, address: r.address || '', siteEmail: r.siteEmail || '', smName: r.smName || '',
-    smPhone: r.smPhone || '', isp: r.isp, accountId: r.accountId || '', linkType: r.linkType || '',
+    smPhone: r.smPhone || '', isp: r.isp, accountId: r.accountId || '', lineId: r.lineId || '', linkType: r.linkType || '',
     plan: r.plan || '', bandwidthMbps: r.bandwidthMbps != null ? Number(r.bandwidthMbps) : null,
     ipAddress: r.ipAddress || '', monthlyCost: r.monthlyCost != null ? Number(r.monthlyCost) : null,
     renewalDate: day(r.renewalDate), supportEmail: r.supportEmail || '', supportPhone: r.supportPhone || '',
-    escalationEmail: r.escalationEmail || '', notes: r.notes || '', downSince: iso(r.downSince),
+    escalationEmail: r.escalationEmail || '', notes: r.notes || '', remark: r.remark || '', downSince: iso(r.downSince),
     active: r.active == null ? true : !(r.active === 0 || r.active === false || r.active === '0')
   };
 }
@@ -95,7 +95,7 @@ function mapMessage(r) {
 }
 
 const USER_FIELDS = ['name', 'role', 'passwordHash'];
-const CIRCUIT_FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'downSince', 'active'];
+const CIRCUIT_FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'lineId', 'linkType', 'plan', 'bandwidthMbps', 'ipAddress', 'monthlyCost', 'renewalDate', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'remark', 'downSince', 'active'];
 const ILL_LINK_FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'isp', 'accountId', 'plan',
   'bandwidthMbps', 'pingHost', 'supportEmail', 'supportPhone', 'escalationEmail', 'mailFromName', 'mailFromEmail',
   'notes', 'monitoringEnabled', 'downSince', 'alertSentAt', 'lastPingAt', 'lastPingOk', 'lastRttMs', 'lastPingError'];
