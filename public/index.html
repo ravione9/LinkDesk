@@ -858,7 +858,16 @@ function openComplaintDrawer(){
   });
   document.body.style.overflow="hidden";
 }
+function complaintMailSent(cmp){
+  if(!cmp)return false;
+  const st=cmp.mailStatus||"none";
+  if(st==="awaiting_isp"||st==="isp_replied")return true;
+  return /Sent via SMTP|Gmail draft/i.test(cmp.mailActivity||"");
+}
 function closeComplaintDrawer(){
+  const id=state.complaintId;
+  const discard=id&&state.draftComplaintId===id;
+  if(discard)state.draftComplaintId="";
   $("complaintDrawer").classList.remove("show");
   $("drawerBackdrop").classList.remove("show");
   setTimeout(()=>{
@@ -868,6 +877,29 @@ function closeComplaintDrawer(){
       document.body.style.overflow="";
     }
   },240);
+  if(discard)discardUnsentComplaint(id);
+}
+async function discardUnsentComplaint(id){
+  const cmp=state.complaints.find(c=>c.id===id);
+  if(cmp&&complaintMailSent(cmp))return;
+  try{
+    await api("/api/complaints/"+id,{method:"DELETE"});
+    state.complaints=state.complaints.filter(c=>c.id!==id);
+    if(cmp?.circuitId&&!state.complaints.some(c=>c.status==="open"&&c.circuitId===cmp.circuitId)){
+      const link=state.circuits.find(x=>x.id===cmp.circuitId);
+      if(link)link.downSince=null;
+    }
+    if(cmp?.vendorAssetId&&!state.complaints.some(c=>c.status==="open"&&c.vendorAssetId===cmp.vendorAssetId)){
+      const asset=state.vendorAssets.find(x=>x.id===cmp.vendorAssetId);
+      if(asset)asset.downSince=null;
+    }
+    if(state.complaintId===id)state.complaintId=null;
+    state.dataRev="";
+    renderHeaderStatus();
+    lastCircuitPaintAt=0;
+    renderActiveTab(false);
+    toast("Complaint discarded — no mail was sent");
+  }catch(e){toast(e.message,"err");}
 }
 function detailCell(label,val,wide){
   if(val===undefined||val===null||val==="")return "";
@@ -934,6 +966,10 @@ function renderDrawerCircuit(c,cmp,a){
 async function drawerResolve(){
   const id=state.complaintId;
   if(!id)return;
+  if(state.draftComplaintId===id){
+    closeComplaintDrawer();
+    return;
+  }
   try{
     await api("/api/complaints/"+id,{method:"PATCH",body:{status:"resolved"}});
     toast("Complaint resolved","ok");
@@ -1648,8 +1684,9 @@ async function raiseVendorComplaint(id,issueType){
   try{
     const {complaint}=await api("/api/complaints",{method:"POST",body:{vendorAssetId:id,issueType}});
     rememberComplaint(complaint,id,"vendor");
+    state.draftComplaintId=complaint.id;
     openComplaint(complaint.id);
-    toast("Complaint logged — "+complaint.ticket,"ok");
+    toast("Send the mail to keep "+complaint.ticket+". Closing discards it.","ok");
   }catch(e){toast("Could not raise complaint: "+e.message,"err");}
 }
 function raiseVendorComplaintPick(id){
@@ -1861,8 +1898,9 @@ async function raiseComplaint(id,issueType){
   try{
     const {complaint}=await api("/api/complaints",{method:"POST",body:{circuitId:id,issueType}});
     rememberComplaint(complaint,id,"circuit");
+    state.draftComplaintId=complaint.id;
     openComplaint(complaint.id);
-    toast("Complaint logged — "+complaint.ticket,"ok");
+    toast("Send the mail to keep "+complaint.ticket+". Closing discards it.","ok");
   }catch(e){toast("Could not raise complaint: "+e.message,"err");}
 }
 function raiseComplaintPick(id){
@@ -2639,6 +2677,7 @@ async function confirmSendComplaintMail(){
   try{
     const path=via==="smtp"?"/api/mail/send":"/api/mail/gmail-draft";
     const r=await api(path,{method:"POST",body:payload});
+    if(state.draftComplaintId===state.complaintId)state.draftComplaintId="";
     closeModal("mMailReview");
     const box=document.createElement("div");box.className="gmresult";
     box.textContent=via==="smtp"

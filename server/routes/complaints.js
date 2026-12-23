@@ -172,9 +172,13 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     res.send(row.data);
   });
 
-  app.delete('/api/complaints/:id', requireUser, requireRole('admin'), async (req, res) => {
+  app.delete('/api/complaints/:id', requireUser, canWrite, async (req, res) => {
     const existing = await store.getComplaint(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Complaint not found' });
+    const { initialMailAlreadySent } = require('../mail-template');
+    if (req.user?.role !== 'admin' && initialMailAlreadySent(existing)) {
+      return res.status(403).json({ error: 'Only an admin can delete a complaint after mail was sent' });
+    }
     await store.deleteComplaint(req.params.id);
     if (existing.status === 'open' && existing.circuitId) {
       const open = await store.openComplaintsForCircuit(existing.circuitId);

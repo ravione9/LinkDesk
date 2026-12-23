@@ -701,6 +701,19 @@ test('complaints: resolving the last open complaint clears the down state', asyn
   assert.equal(after.downSince, null);
 });
 
+test('complaints: raising and closing without mail discards the ticket', async () => {
+  const { app, store } = await setup();
+  const op = await login(app, 'op@test.com');
+  const circuit = await newCircuit(app, op);
+  const { res } = await call(app, 'POST', '/api/complaints', { session: op, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const id = res.body.complaint.id;
+  assert.ok((await store.getCircuit(circuit.id)).downSince);
+  const del = await call(app, 'DELETE', `/api/complaints/${id}`, { session: op });
+  assert.equal(del.res.statusCode, 200);
+  assert.equal(await store.getComplaint(id), null);
+  assert.equal((await store.getCircuit(circuit.id)).downSince, null);
+});
+
 test('complaints: admin can delete complaint and clears link down when last open', async () => {
   const { app, store } = await setup();
   const admin = await login(app, 'admin@test.com');
@@ -708,6 +721,8 @@ test('complaints: admin can delete complaint and clears link down when last open
   const circuit = await newCircuit(app, admin);
   const { res } = await call(app, 'POST', '/api/complaints', { session: op, body: { circuitId: circuit.id, issueType: 'Link down' } });
   const id = res.body.complaint.id;
+  await configureSmtp(store);
+  await call(app, 'POST', '/api/mail/send', { session: op, body: { complaintId: id } });
   const forbidden = await call(app, 'DELETE', `/api/complaints/${id}`, { session: op });
   assert.equal(forbidden.res.statusCode, 403);
   const del = await call(app, 'DELETE', `/api/complaints/${id}`, { session: admin });
