@@ -389,6 +389,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <div class="seg" role="tablist" aria-label="Sections">
         <button id="tab-overview" role="tab" aria-selected="true" onclick="setTab('overview')">Overview</button>
         <button id="tab-circuits" role="tab" aria-selected="false" onclick="setTab('circuits')">Circuits</button>
+        <button id="tab-sims" role="tab" aria-selected="false" onclick="setTab('sims')">SIM</button>
         <button id="tab-ill" role="tab" aria-selected="false" onclick="setTab('ill')">ILL monitor</button>
         <button id="tab-complaints" role="tab" aria-selected="false" onclick="setTab('complaints')">Complaints <span class="n" id="openBadge" hidden></span></button>
         <button id="tab-maillog" role="tab" aria-selected="false" onclick="setTab('maillog')">Mail log</button>
@@ -432,6 +433,15 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         </div>
       </div>
       <div id="circuitsBody"></div>
+    </main>
+    <main id="view-sims" hidden>
+      <div class="pagehead">
+        <div><h2>SIM inventory</h2><p class="meta" id="simMeta">Mobile SIMs stay off the circuit list.</p></div>
+        <div class="circuit-csv-btns">
+          <button class="btn sm" type="button" onclick="exportSimsCSV()">Export CSV</button>
+        </div>
+      </div>
+      <div id="simsBody"></div>
     </main>
     <main id="view-ill" hidden>
       <div class="pagehead">
@@ -505,7 +515,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
         </div>
         <div class="field"><label for="f-acct" id="f-acct-lbl">Account / customer ID</label><input id="f-acct" placeholder="e.g. 432109876"></div>
         <div class="field"><label for="f-type">Link type</label>
-          <select id="f-type"><option>Fiber</option><option>Cable</option><option>Wireless (RF)</option><option>Other</option></select></div>
+          <select id="f-type"><option>Fiber</option><option>SIM</option><option>Cable</option><option>Wireless (RF)</option><option>Other</option></select></div>
         <div class="field"><label for="f-plan">Plan name</label><input id="f-plan" placeholder="e.g. Business Fiber 300"></div>
         <div class="field"><label for="f-bw">Bandwidth (Mbps)</label><input id="f-bw" type="number" min="1" placeholder="300"></div>
         <div class="field"><label for="f-ip">Static IP / WAN</label><input id="f-ip" placeholder="e.g. 49.36.x.x"></div>
@@ -774,20 +784,34 @@ const pad2=n=>String(n).padStart(2,"0");
 const CIRCUIT_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","link_type","plan","bandwidth_mbps","ip_address","monthly_cost","renewal_date","support_email","support_phone","escalation_email","notes","vendor_name","service_category","service_label","link_count","device_brand","device_model","device_serial","vendor_ref","active"];
 const ILL_CSV_HEADERS=["site","address","site_email","sm_name","sm_number","isp","account_id","plan","bandwidth_mbps","ping_host","support_email","support_phone","escalation_email","mail_from_name","mail_from_email","notes"];
 const TAB_STORAGE_KEY="linkdesk-tab";
-const VALID_TABS=new Set(["overview","circuits","ill","complaints","maillog"]);
+const VALID_TABS=new Set(["overview","circuits","sims","ill","complaints","maillog"]);
 const VENDOR_CAT_LABEL={managed_link:"Managed link",firewall:"Firewall",wifi:"Wi‑Fi",other:"Other"};
 function loadSavedTab(){
   try{const t=localStorage.getItem(TAB_STORAGE_KEY);if(t&&VALID_TABS.has(t))return t;}catch(e){}
   return "overview";
 }
 function saveTab(t){try{if(VALID_TABS.has(t))localStorage.setItem(TAB_STORAGE_KEY,t);}catch(e){}}
-const state={user:null,circuits:[],vendors:[],vendorAssets:[],illLinks:[],complaints:[],mail:{},gmail:{},ops:{slaTargetHours:4,bccGmailOnSend:true},analytics:null,config:{},integrationSettings:null,tab:loadSavedTab(),q:"",iq:"",vq:"",cq:"",filter:"all",circuitFilter:"all",illFilter:"all",vendorFilter:"all",circuitPage:1,circuitPageSize:100,illPage:1,illPageSize:100,vendorPage:1,vendorPageSize:100,complaintId:null,dataRev:"",mailTemplateKey:null,mailTemplates:[],mailFiles:[],suggestedBaseUrl:null,lastRefresh:null,settingsTab:"general"};
+const state={user:null,circuits:[],vendors:[],vendorAssets:[],illLinks:[],complaints:[],mail:{},gmail:{},ops:{slaTargetHours:4,bccGmailOnSend:true},analytics:null,config:{},integrationSettings:null,tab:loadSavedTab(),q:"",iq:"",vq:"",cq:"",filter:"all",circuitFilter:"all",illFilter:"all",vendorFilter:"all",circuitPage:1,circuitPageSize:100,simPage:1,simPageSize:100,illPage:1,illPageSize:100,vendorPage:1,vendorPageSize:100,complaintId:null,dataRev:"",mailTemplateKey:null,mailTemplates:[],mailFiles:[],suggestedBaseUrl:null,lastRefresh:null,settingsTab:"general"};
 function userInitials(u){const n=String(u?.name||u?.email||"?").trim();const p=n.split(/\s+/);return p.length>=2?(p[0][0]+p[p.length-1][0]).toUpperCase():n.slice(0,2).toUpperCase();}
 function initTheme(){const s=localStorage.getItem("linkdesk-theme");if(s)document.documentElement.setAttribute("data-theme",s);}
 function toggleTheme(){const cur=document.documentElement.getAttribute("data-theme");const prefers=window.matchMedia("(prefers-color-scheme:dark)").matches;const isDark=cur==="dark"||(cur!=="light"&&prefers);const next=isDark?"light":"dark";document.documentElement.setAttribute("data-theme",next);localStorage.setItem("linkdesk-theme",next);}
 function copyText(t){navigator.clipboard.writeText(t).then(()=>toast("Copied to clipboard","ok")).catch(()=>toast("Could not copy","err"));}
 function isLive(row){return row.active!==false&&row.active!==0;}
-function metrics(){const live=state.circuits.filter(isLive);const total=live.length;const down=live.filter(c=>c.downSince).length;const open=state.complaints.filter(c=>c.status==="open").length;const exp=live.filter(c=>{const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).length;const cost=live.reduce((s,c)=>s+(Number(c.monthlyCost)||0),0);return{total,down,up:total-down,open,exp,cost};}
+function isSimCircuit(row){
+  if(!row||row._kind==="vendor")return false;
+  const lt=String(row.linkType||"").trim().toLowerCase();
+  const plan=String(row.plan||"").trim().toLowerCase();
+  return lt==="sim"||/\bsim\b/.test(lt)||plan==="mobile sim"||plan==="sim";
+}
+function metrics(){
+  const live=state.circuits.filter(c=>isLive(c)&&!isSimCircuit(c));
+  const sims=state.circuits.filter(c=>isLive(c)&&isSimCircuit(c));
+  const down=live.filter(c=>c.downSince).length+sims.filter(c=>c.downSince).length;
+  const open=state.complaints.filter(c=>c.status==="open").length;
+  const exp=live.filter(c=>{const n=daysLeft(c.renewalDate);return n!==null&&n<=30;}).length;
+  const cost=live.reduce((s,c)=>s+(Number(c.monthlyCost)||0),0);
+  return{total:live.length,sims:sims.length,down,up:live.length-live.filter(c=>c.downSince).length,open,exp,cost};
+}
 const isAdmin=()=>state.user&&state.user.role==="admin";
 const canWrite=()=>state.user&&state.user.role!=="viewer";
 
@@ -816,7 +840,7 @@ function openModal(id){$(id).hidden=false;const f=$(id).querySelector("input,tex
 function closeModal(id){
   $(id).hidden=true;
   $(id).querySelectorAll(".gmresult,.err").forEach(e=>e.remove());
-  if(state.tab==="circuits"||id==="mCircuit"||id==="mVendorCo"||id==="mVendorList"){lastCircuitPaintAt=0;renderCircuits();}
+  if(state.tab==="circuits"||state.tab==="sims"||id==="mCircuit"||id==="mVendorCo"||id==="mVendorList"){lastCircuitPaintAt=0;if(state.tab==="sims")renderSims();else renderCircuits();}
   else if(state.tab==="ill")renderIll();
   else if(state.tab==="complaints")renderComplaints();
 }
@@ -1019,10 +1043,10 @@ function renderActiveTab(fromPoll=false){
   if(t==="ill"&&!(fromPoll&&modalBlockingInventory()))renderIll();
   if(t==="complaints"&&!(fromPoll&&modalBlockingInventory()))renderComplaints();
   if(t==="maillog"&&!(fromPoll&&modalBlockingInventory()))renderMailLog();
-  if(t==="circuits"){
+  if(t==="circuits"||t==="sims"){
     const due=!fromPoll||Date.now()-lastCircuitPaintAt>=CIRCUIT_TABLE_POLL_MS;
     if(due&&!modalBlockingInventory()){
-      renderCircuits();
+      if(t==="sims")renderSims();else renderCircuits();
       lastCircuitPaintAt=Date.now();
     }
   }
@@ -1068,18 +1092,22 @@ function setTab(t,opts={}){
   saveTab(t);
   $("view-overview").hidden=t!=="overview";
   $("view-circuits").hidden=t!=="circuits";
+  $("view-sims").hidden=t!=="sims";
   $("view-ill").hidden=t!=="ill";
   $("view-complaints").hidden=t!=="complaints";
   $("view-maillog").hidden=t!=="maillog";
-  ["overview","circuits","ill","complaints","maillog"].forEach(id=>{const el=$(`tab-${id}`);if(el)el.setAttribute("aria-selected",String(t===id));});
+  ["overview","circuits","sims","ill","complaints","maillog"].forEach(id=>{const el=$(`tab-${id}`);if(el)el.setAttribute("aria-selected",String(t===id));});
   const onCircuits=t==="circuits";
+  const onSims=t==="sims";
   const onIll=t==="ill";
-  $("circuitSearch").style.display=onCircuits?"block":"none";
-  $("circuitToolbar").style.display=onCircuits?"flex":"none";
+  $("circuitSearch").style.display=(onCircuits||onSims)?"block":"none";
+  $("circuitToolbar").style.display=(onCircuits||onSims)?"flex":"none";
+  document.querySelectorAll("#circuitToolbar [data-cf='vendor'],#circuitToolbar [data-cf='isp']").forEach(b=>{b.hidden=onSims;});
   $("illSearch").style.display=onIll?"block":"none";
   $("illToolbar").style.display=onIll?"flex":"none";
   const add=$("addBtn");
   if(onCircuits&&canWrite()){add.textContent="+ Add link";add.onclick=()=>openCircuitForm();add.style.display="inline-flex";}
+  else if(onSims&&canWrite()){add.textContent="+ Add SIM";add.onclick=()=>openCircuitForm(null,{sim:true});add.style.display="inline-flex";}
   else if(onIll&&canWrite()){add.textContent="+ Add ILL";add.onclick=()=>openIllForm();add.style.display="inline-flex";}
   else add.style.display="none";
   const imp=$("circuitImportBtn");if(imp)imp.hidden=!onCircuits||!canWrite();
@@ -1098,11 +1126,13 @@ let circuitSearchTimer=null;
 function onCircuitSearch(v){
   state.q=v;state.circuitPage=1;
   clearTimeout(circuitSearchTimer);
-  circuitSearchTimer=setTimeout(()=>renderCircuits(),120);
+  circuitSearchTimer=setTimeout(()=>{state.simPage=1;if(state.tab==="sims")renderSims();else renderCircuits();},120);
 }
 function setCircuitFilter(f){state.circuitFilter=f;state.circuitPage=1;document.querySelectorAll("#circuitToolbar [data-cf]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.cf===f)));renderCircuits();}
 function setCircuitPage(p){state.circuitPage=Math.max(1,p);renderCircuits();}
 function setCircuitPageSize(n){state.circuitPageSize=Math.max(25,Math.min(500,Number(n)||100));state.circuitPage=1;renderCircuits();}
+function setSimPage(p){state.simPage=Math.max(1,p);renderSims();}
+function setSimPageSize(n){state.simPageSize=Math.max(25,Math.min(500,Number(n)||100));state.simPage=1;renderSims();}
 
 function renderHeaderStatus(){
   const m=metrics();
@@ -1112,6 +1142,7 @@ function renderHeaderStatus(){
   const sla=state.analytics?.slaBreachCount||0;
   $("headerStatus").innerHTML=[
     pill("", "Links", m.total),
+    pill("", "SIMs", m.sims),
     pill(m.down?"crit":"", "Down", m.down),
     pill(m.open?"warn":"", "Open tickets", m.open),
     sla?pill("crit","Past SLA",sla):"",
@@ -1164,7 +1195,7 @@ function renderOverview(){
         ${canWrite()?`<button class="btn primary sm" type="button" onclick="setTab('circuits');openCircuitForm()">+ Add circuit</button>`:""}
       </div></div>
     <div class="kpi-row">
-      ${kpi(m.down?"crit":"","Links down",m.down,"of "+m.total+" monitored")}
+      ${kpi(m.down?"crit":"","Links down",m.down,"of "+(m.total+m.sims)+" monitored")}
       ${kpi(a.slaBreachCount?"crit":"","Past SLA",a.slaBreachCount||0,"open over "+slaH+"h")}
       ${kpi("","MTTR (90d)",mttr,"mean time to resolve")}
       ${kpi(a.ispRepliedOpen?"ok":"","ISP replied",a.ispRepliedOpen||0,"need your confirmation")}
@@ -1199,8 +1230,11 @@ function vendorSupportEmail(a){
   const v=state.vendors.find(x=>x.id===a.vendorId);
   return a.supportEmail||v?.supportEmail||"";
 }
+function simItems(){
+  return state.circuits.filter(isSimCircuit).map(c=>({...c,_kind:"circuit"}));
+}
 function inventoryItems(){
-  const circuits=state.circuits.map(c=>({...c,_kind:"circuit"}));
+  const circuits=state.circuits.filter(c=>!isSimCircuit(c)).map(c=>({...c,_kind:"circuit"}));
   const vendor=state.vendorAssets.map(a=>({
     id:a.id,_kind:"vendor",downSince:a.downSince,site:a.site,address:a.address,siteEmail:a.siteEmail,
     smName:a.smName,smPhone:a.smPhone,accountId:a.vendorRef,plan:a.plan,bandwidthMbps:a.bandwidthMbps,
@@ -1210,9 +1244,10 @@ function inventoryItems(){
   }));
   return circuits.concat(vendor);
 }
-function circuitFiltered(){
+function circuitFiltered(mode){
+  const sim=mode==="sim";
   const q=state.q.trim().toLowerCase();
-  return inventoryItems().slice().sort((a,b)=>{
+  return (sim?simItems():inventoryItems()).slice().sort((a,b)=>{
     const rank=row=>!isLive(row)?0:(row.downSince?2:1);
     const rd=rank(b)-rank(a);if(rd)return rd;
     return String(a.site||"").localeCompare(String(b.site||""));
@@ -1221,8 +1256,8 @@ function circuitFiltered(){
     if(state.circuitFilter==="inactive"&&live)return false;
     if(state.circuitFilter==="down"&&(!live||!row.downSince))return false;
     if(state.circuitFilter==="up"&&(!live||row.downSince))return false;
-    if(state.circuitFilter==="vendor"&&(row._kind!=="vendor"||!live))return false;
-    if(state.circuitFilter==="isp"&&(row._kind!=="circuit"||!live))return false;
+    if(!sim&&state.circuitFilter==="vendor"&&(row._kind!=="vendor"||!live))return false;
+    if(!sim&&state.circuitFilter==="isp"&&(row._kind!=="circuit"||!live))return false;
     if(!q)return true;
     const code=storeCodeQuery(q);
     if(code)return displaySiteCode(row.site)===code;
@@ -1230,23 +1265,32 @@ function circuitFiltered(){
     return hay.includes(q);
   });
 }
-function renderCircuits(){
-  const body=$("circuitsBody");
-  const prevScroll=body?.querySelector(".tablewrap")?.scrollTop??0;
-  const list=circuitFiltered();
-  const total=inventoryItems().length;
-  const cm=$("circuitMeta");
-  if(cm)cm.textContent=total?`${total} links & vendor services · ${state.vendors.length} vendor(s)`:"Import CSV template or add links";
+function renderCircuits(){renderLinkTable("circuit");}
+function renderSims(){renderLinkTable("sim");}
+function renderLinkTable(mode){
+  const sim=mode==="sim";
+  const body=$(sim?"simsBody":"circuitsBody");
+  if(!body)return;
+  const prevScroll=body.querySelector(".tablewrap")?.scrollTop??0;
+  const list=circuitFiltered(mode);
+  const total=sim?simItems().length:inventoryItems().length;
+  const cm=$(sim?"simMeta":"circuitMeta");
+  if(cm&&!sim)cm.textContent=total?`${total} links & vendor services · ${state.vendors.length} vendor(s)`:"Import CSV template or add links";
+  if(cm&&sim)cm.textContent=total?`${total.toLocaleString()} SIMs`:"No SIMs yet";
   if(!total){
-    body.innerHTML=`<div class="empty"><h3>No inventory yet</h3><p>Use the same CSV template for direct ISP circuits and vendor-managed rows (<code>vendor_name</code> column). Or add from the form — pick vendor to auto-fill NOC &amp; escalation emails.</p>
+    body.innerHTML=sim
+      ?`<div class="empty"><h3>No SIMs yet</h3><p>Mobile SIM rows live here, not on Circuits.</p>${canWrite()?`<button class="btn primary" onclick="openCircuitForm(null,{sim:true})">Add SIM</button>`:""}</div>`
+      :`<div class="empty"><h3>No inventory yet</h3><p>Use the same CSV template for direct ISP circuits and vendor-managed rows (<code>vendor_name</code> column). Or add from the form — pick vendor to auto-fill NOC &amp; escalation emails.</p>
       ${canWrite()?`<button class="btn primary" onclick="downloadCircuitCsvTemplate()">CSV template</button> <button class="btn" onclick="openVendorCoForm()">Add vendor</button> <button class="btn" onclick="openCircuitForm()">Add link</button>`:`<p>Ask an operator or admin to import.</p>`}</div>`;
     return;
   }
   if(!list.length){body.innerHTML=`<div class="empty"><h3>No matching rows</h3><p>Adjust search or filters.</p></div>`;return;}
-  const pageSize=state.circuitPageSize||100;
+  const pageKey=sim?"simPage":"circuitPage";
+  const sizeKey=sim?"simPageSize":"circuitPageSize";
+  const pageSize=state[sizeKey]||100;
   const pages=Math.max(1,Math.ceil(list.length/pageSize));
-  if(state.circuitPage>pages)state.circuitPage=pages;
-  const start=(state.circuitPage-1)*pageSize;
+  if(state[pageKey]>pages)state[pageKey]=pages;
+  const start=(state[pageKey]-1)*pageSize;
   const page=list.slice(start,start+pageSize);
   const openNFor=(row)=>row._kind==="vendor"
     ?state.complaints.filter(x=>x.vendorAssetId===row.id&&x.status==="open").length
@@ -1262,11 +1306,11 @@ function renderCircuits(){
   </table></div>
   <div class="circuit-pager">
     <span>${start+1}–${Math.min(start+pageSize,list.length)} of ${list.length.toLocaleString()}</span>
-    <button class="btn sm" type="button" ${state.circuitPage<=1?"disabled":""} onclick="setCircuitPage(${state.circuitPage-1})">Previous</button>
-    <button class="btn sm" type="button" ${state.circuitPage>=pages?"disabled":""} onclick="setCircuitPage(${state.circuitPage+1})">Next</button>
+    <button class="btn sm" type="button" ${state[pageKey]<=1?"disabled":""} onclick="${sim?"setSimPage":"setCircuitPage"}(${state[pageKey]-1})">Previous</button>
+    <button class="btn sm" type="button" ${state[pageKey]>=pages?"disabled":""} onclick="${sim?"setSimPage":"setCircuitPage"}(${state[pageKey]+1})">Next</button>
     <span style="flex:1"></span>
     <label>Rows
-      <select onchange="setCircuitPageSize(this.value)">
+      <select onchange="${sim?"setSimPageSize":"setCircuitPageSize"}(this.value)">
         <option value="50" ${pageSize===50?"selected":""}>50</option>
         <option value="100" ${pageSize===100?"selected":""}>100</option>
         <option value="200" ${pageSize===200?"selected":""}>200</option>
@@ -1745,7 +1789,10 @@ function openCircuitForm(id,opts){
     $("f-kind").value="circuit";$("f-id").value=c.id;
     $("f-site").value=c.site||"";$("f-isp").value=c.isp||"";$("f-acct").value=c.accountId||"";
     $("f-address").value=c.address||"";$("f-sitemail").value=c.siteEmail||"";$("f-smname").value=c.smName||"";$("f-smphone").value=c.smPhone||"";
-    $("f-type").value=c.linkType||"Fiber";$("f-plan").value=c.plan||"";$("f-bw").value=c.bandwidthMbps||"";
+    $("f-type").value=c.linkType||"Fiber";
+    if($("f-type").value!==(c.linkType||"Fiber"))$("f-type").value=isSimCircuit(c)?"SIM":"Fiber";
+    $("f-plan").value=c.plan||"";$("f-bw").value=c.bandwidthMbps||"";
+    if(isSimCircuit(c))$("mC-t").textContent="Edit SIM";
     $("f-ip").value=c.ipAddress||"";$("f-cost").value=c.monthlyCost||"";$("f-renew").value=c.renewalDate||"";
     $("f-email").value=c.supportEmail||"";$("f-phone").value=c.supportPhone||"";$("f-esc").value=c.escalationEmail||"";
     $("f-notes").value=c.notes||"";
@@ -1755,6 +1802,7 @@ function openCircuitForm(id,opts){
     $("f-id").value="";
     $("f-source").value=opts?.vendorMode?"vendor":"isp";
     onCircuitSourceChange();
+    if(opts?.sim){$("f-type").value="SIM";$("f-plan").value="Mobile SIM";$("mC-t").textContent="Add SIM";}
   }
   openModal("mCircuit");
 }
@@ -2684,9 +2732,11 @@ function downloadFullCsvTemplate(){
   downloadCsv([CIRCUIT_CSV_HEADERS,isp,sim,sdwan,vendor],"linkdesk-inventory-template.csv");
   toast("Full template: Broadband/SIM rows use isp. SD-WAN rows use vendor_name. Address updates every link at that store.","ok");
 }
-function exportCircuitsCSV(){
+function exportSimsCSV(){exportInventoryCSV("sim","linkdesk-sims-");}
+function exportCircuitsCSV(){exportInventoryCSV("circuit","linkdesk-inventory-");}
+function exportInventoryCSV(mode,prefix){
   const rows=[CIRCUIT_CSV_HEADERS];
-  circuitFiltered().forEach(row=>{
+  circuitFiltered(mode).forEach(row=>{
     if(row._kind==="vendor"){
       const a=state.vendorAssets.find(x=>x.id===row.id)||row;
       rows.push([
@@ -2703,7 +2753,7 @@ function exportCircuitsCSV(){
       ]);
     }
   });
-  downloadCsv(rows,"linkdesk-inventory-"+new Date().toISOString().slice(0,10)+".csv");
+  downloadCsv(rows,prefix+new Date().toISOString().slice(0,10)+".csv");
 }
 function downloadCsv(rows,name){
   const blob=new Blob([rows.map(r=>r.map(csvCell).join(",")).join("\n")],{type:"text/csv;charset=utf-8"});
