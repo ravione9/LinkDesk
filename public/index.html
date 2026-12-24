@@ -315,8 +315,8 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .drawer-badges{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
 .complaint-row{cursor:pointer}
 .complaint-row:hover td{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
-.tablewrap.complaints{max-height:calc(100vh - 210px);overflow-x:hidden;overflow-y:auto}
-.tablewrap.complaints table{width:100%;min-width:0;table-layout:fixed}
+.tablewrap.complaints{max-height:calc(100vh - 210px);overflow:auto}
+.tablewrap.complaints table{width:100%;min-width:1580px;table-layout:fixed}
 .tablewrap.complaints th{
   position:sticky;top:0;z-index:2;background:var(--surface);
   text-transform:none;letter-spacing:0;font-family:inherit;font-size:12px;color:var(--muted);font-weight:600;
@@ -324,6 +324,11 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .tablewrap.complaints th,.tablewrap.complaints td{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;padding:7px 8px;
 }
+.tablewrap.complaints th:first-child,.tablewrap.complaints td:first-child{
+  position:sticky;left:0;z-index:1;background:var(--surface);
+}
+.tablewrap.complaints th:first-child{z-index:4}
+.complaint-row:hover td:first-child{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
 .tablewrap.complaints .col-num{font-family:"IBM Plex Mono",monospace;font-weight:600;color:var(--accent)}
 .tablewrap.complaints .col-act{text-align:right;overflow:visible}
 .tablewrap.complaints .col-act .btn{padding:4px 8px}
@@ -1797,8 +1802,9 @@ function renderComplaints(){
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
   body.innerHTML=`<div class="tablewrap complaints"><table>
     <colgroup>
-      <col style="width:13%"><col style="width:12%"><col style="width:6%"><col style="width:8%">
-      <col style="width:10%"><col style="width:9%"><col style="width:6%"><col style="width:7%"><col style="width:16%"><col style="width:5%"><col style="width:8%">
+      <col style="width:220px"><col style="width:168px"><col style="width:90px"><col style="width:110px">
+      <col style="width:140px"><col style="width:140px"><col style="width:90px"><col style="width:110px">
+      <col style="width:280px"><col style="width:72px"><col style="width:160px">
     </colgroup>
     <thead><tr>
       <th>Site</th><th>Number</th><th>Zapium</th><th>Issue</th>
