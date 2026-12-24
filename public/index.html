@@ -50,7 +50,7 @@ button{font:inherit; color:inherit; cursor:pointer}
 input,select,textarea{font:inherit; color:inherit}
 :focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:4px}
 [hidden]{display:none!important}
-.wrap{max-width:1180px; margin:0 auto; padding:0 24px 64px}
+.wrap{width:100%; margin:0 auto; padding:0 20px 48px}
 .muted{color:var(--muted)}
 
 /* ── KPI / dashboard ── */
@@ -102,7 +102,7 @@ input,select,textarea{font:inherit; color:inherit}
 
 /* ── Header ── */
 .topbar{position:sticky; top:0; z-index:30; background:color-mix(in srgb,var(--surface) 92%,transparent); backdrop-filter:blur(10px); border-bottom:1px solid var(--line)}
-.topbar-in{max-width:1180px; margin:0 auto; display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:12px 24px}
+.topbar-in{width:100%; margin:0 auto; display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:12px 20px}
 .brand{display:flex; flex-direction:column; gap:1px}
 .brand-line{font-family:"IBM Plex Mono",monospace; font-weight:600; letter-spacing:.14em; font-size:15px}
 .brand-line .dot{display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:1px}
@@ -315,35 +315,19 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .drawer-badges{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
 .complaint-row{cursor:pointer}
 .complaint-row:hover td{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
-.tablewrap.complaints{max-height:calc(100vh - 220px);overflow:auto}
-.tablewrap.complaints table{min-width:1040px}
+.tablewrap.complaints{max-height:calc(100vh - 210px);overflow-x:hidden;overflow-y:auto}
+.tablewrap.complaints table{width:100%;min-width:0;table-layout:fixed}
 .tablewrap.complaints th{
   position:sticky;top:0;z-index:2;background:var(--surface);
   text-transform:none;letter-spacing:0;font-family:inherit;font-size:12px;color:var(--muted);font-weight:600;
-  box-shadow:inset 0 -1px 0 var(--line);
 }
-.tablewrap.complaints td{vertical-align:middle}
-.tablewrap.complaints .col-num,
-.tablewrap.complaints .col-act,
-.tablewrap.complaints .col-when,
-.tablewrap.complaints .col-age,
-.tablewrap.complaints .col-who,
-.tablewrap.complaints .col-zap{white-space:nowrap}
-.tablewrap.complaints .col-num{font-family:"IBM Plex Mono",monospace;font-weight:600}
-.tablewrap.complaints .ticket-id{color:var(--accent)}
-.ticket-sub{display:block;margin-top:2px;font-weight:500;font-size:11px;color:var(--muted)}
-.tablewrap.complaints .col-site{
-  position:sticky;left:0;z-index:1;background:var(--surface);min-width:180px;
-  box-shadow:1px 0 0 var(--line);
+.tablewrap.complaints th,.tablewrap.complaints td{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;padding:7px 8px;
 }
-.tablewrap.complaints th.col-site{z-index:3}
-.complaint-row:hover .col-site{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
-.site-code{font-weight:600}
-.site-sub{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11.5px;margin-top:2px}
-.complaint-row.is-open .col-site{box-shadow:inset 3px 0 0 var(--crit),1px 0 0 var(--line)}
-.complaint-row.is-done .col-site{box-shadow:inset 3px 0 0 var(--ok),1px 0 0 var(--line)}
-.col-act{text-align:right}
-.col-act .btn{white-space:nowrap}
+.tablewrap.complaints .col-num{font-family:"IBM Plex Mono",monospace;font-weight:600;color:var(--accent)}
+.tablewrap.complaints .tag{margin-left:0}
+.complaint-row.is-open td:first-child{box-shadow:inset 3px 0 0 var(--crit)}
+.complaint-row.is-done td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 .tablewrap.circuits{max-height:calc(100vh - 250px);overflow:auto}
 .tablewrap.circuits th{text-transform:none;letter-spacing:0;font-family:inherit;font-size:12px;color:var(--fg);font-weight:600}
 .tablewrap.circuits td{vertical-align:middle}
@@ -1810,11 +1794,18 @@ function renderComplaints(){
   const list=complaintFiltered();
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
   body.innerHTML=`<div class="tablewrap complaints"><table>
+    <colgroup>
+      <col style="width:22%"><col style="width:15%"><col style="width:8%"><col style="width:10%">
+      <col style="width:13%"><col style="width:12%"><col style="width:7%"><col style="width:8%"><col style="width:5%">
+    </colgroup>
     <thead><tr>
-      <th class="col-site">Site</th><th class="col-num">Number</th><th class="col-zap">Zapium</th><th>Issue</th>
-      <th class="col-when">Opened</th><th class="col-who">Technician</th><th>State</th><th>Mail</th><th class="col-age">Age</th><th class="col-act"></th>
+      <th>Site</th><th>Number</th><th>Zapium</th><th>Issue</th>
+      <th>Opened</th><th>Technician</th><th>State</th><th>Mail</th><th>Age</th>
     </tr></thead>
     <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
+}
+function fmtOpened(iso){
+  return new Date(iso).toLocaleString("en-IN",{...IST,day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:true});
 }
 function rowHTML(c){
   const resolved=c.status!=="open";
@@ -1822,24 +1813,22 @@ function rowHTML(c){
   const circ=c.circuitId?state.circuits.find(x=>x.id===c.circuitId):null;
   const va=c.vendorAssetId?state.vendorAssets.find(x=>x.id===c.vendorAssetId):null;
   const stillDown=!resolved&&((circ?!!circ.downSince:false)||(va?!!va.downSince:false));
+  const code=displaySiteCode(c.site)||c.site||"—";
   const ispLine=[c.isp,c.accountId].filter(Boolean).join(" · ");
+  const siteTitle=[code,ispLine,c.vendorAssetId?"3rd party":""].filter(Boolean).join(" · ");
+  const age=resolved?(dl||"—"):since(c.raisedAt)+(stillDown?"":" · up");
+  const mail=c.mailStatus==="isp_replied"?"ISP replied":c.mailStatus==="awaiting_isp"?"Awaiting ISP":c.gmailSyncedAt?"No thread":"—";
+  const mailClass=c.mailStatus==="isp_replied"?"tag ok":c.mailStatus==="awaiting_isp"?"tag warn":"muted";
   return `<tr class="complaint-row ${resolved?"is-done":"is-open"}" onclick="openComplaint('${esc(c.id)}')">
-    <td class="col-site">
-      <div class="site-code">${esc(displaySiteCode(c.site)||c.site||"—")}${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</div>
-      <div class="site-sub" title="${esc(ispLine)}">${esc(ispLine||"—")}</div>
-    </td>
-    <td class="col-num"><span class="ticket-id">${esc(c.ticket||"—")}</span>${c.mailTrackId?`<span class="ticket-sub">${esc(c.mailTrackId)}</span>`:""}</td>
-    <td class="col-zap mono">${c.zapiumTicketId?esc(c.zapiumTicketId):`<span class="muted">—</span>`}</td>
-    <td>${esc(c.issueType||"Link down")}</td>
-    <td class="col-when">${esc(fmtDT(c.raisedAt))}</td>
-    <td class="col-who">${c.raisedByName?esc(c.raisedByName):`<span class="muted">—</span>`}</td>
+    <td title="${esc(siteTitle)}"><b>${esc(code)}</b>${ispLine?` <span class="muted">${esc(ispLine)}</span>`:""}</td>
+    <td class="col-num" title="${esc([c.ticket,c.mailTrackId].filter(Boolean).join(" · "))}">${esc(c.ticket||"—")}</td>
+    <td title="${esc(c.zapiumTicketId||"")}">${c.zapiumTicketId?esc(c.zapiumTicketId):`<span class="muted">—</span>`}</td>
+    <td title="${esc(c.issueType||"Link down")}">${esc(c.issueType||"Link down")}</td>
+    <td title="${esc(fmtDT(c.raisedAt))}">${esc(fmtOpened(c.raisedAt))}</td>
+    <td title="${esc(c.raisedByName||"")}">${c.raisedByName?esc(c.raisedByName):`<span class="muted">—</span>`}</td>
     <td>${resolved?`<span class="tag ok">Resolved</span>`:`<span class="tag crit">Open</span>`}</td>
-    <td>${mailBadge(c)}</td>
-    <td class="col-age">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>${stillDown?"":` <span class="tag ok">Up</span>`}`}</td>
-    <td class="col-act">
-      ${canWrite()&&!resolved?`<button class="btn sm okline" onclick="event.stopPropagation();resolveComplaint('${esc(c.id)}')">Resolve</button>`:""}
-      ${isAdmin()?`<button class="btn sm crit ghost" onclick="event.stopPropagation();deleteComplaint('${esc(c.id)}')">Delete</button>`:""}
-    </td>
+    <td title="${esc(c.lastMailSnippet||mail)}"><span class="${mailClass}">${esc(mail)}</span></td>
+    <td title="${esc(age)}">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>`}</td>
   </tr>`;
 }
 
