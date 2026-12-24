@@ -651,7 +651,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <div class="grow">
         <div class="ticketline" style="margin:0;background:transparent;border:0;padding:0">
           <span class="ref" id="mComp-ref">CMP-…</span>
-          <label class="zapium-lbl">Zapium<input id="mComp-zapium" class="zapium-in" placeholder="Internal ticket no" aria-label="Zapium ticket ID" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveZapiumTicket(state.complaintId, this.value, this)"></label>
+          <label class="zapium-lbl">Zapium ticket<input id="mComp-zapium" class="zapium-in" placeholder="Enter when raising — not emailed" aria-label="Zapium ticket ID" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveZapiumTicket(state.complaintId, this.value, this)"></label>
         </div>
         <p class="psub" id="mComp-line" style="margin:6px 0 0"></p>
         <div id="drawer-badges" class="drawer-badges"></div>
@@ -1768,8 +1768,6 @@ function renderMailLog(){
     </tr>`).join("")}</tbody></table></div>`;
 }
 function renderComplaints(){
-  const active=document.activeElement;
-  if(active&&active.classList&&active.classList.contains("zapium-in"))return;
   const body=$("complaintsBody");
   if(!state.complaints.length){body.innerHTML=`<div class="empty" style="padding:28px 24px"><h3>No complaints yet</h3><p>When a link goes down, hit <b>Report down</b> on its card — the ticket lands here with a reference number you can quote to the ISP.</p></div>`;return;}
   const list=complaintFiltered();
@@ -1786,9 +1784,7 @@ function rowHTML(c){
   const stillDown=!resolved&&((circ?!!circ.downSince:false)||(va?!!va.downSince:false));
   return `<tr class="complaint-row" onclick="openComplaint('${esc(c.id)}')">
     <td class="tn">${esc(c.ticket||"—")}${c.mailTrackId?`<br><span class="muted" style="font-size:11px">${esc(c.mailTrackId)}</span>`:""}</td>
-    <td onclick="event.stopPropagation()">${canWrite()
-      ?`<input class="zapium-in" value="${esc(c.zapiumTicketId||"")}" placeholder="Zapium ID" aria-label="Zapium ticket ID" onclick="event.stopPropagation()" onkeydown="event.stopPropagation();if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveZapiumTicket('${esc(c.id)}', this.value, this)">`
-      :esc(c.zapiumTicketId||"—")}</td>
+    <td class="mono">${c.zapiumTicketId?esc(c.zapiumTicketId):`<span class="muted">—</span>`}</td>
     <td><b>${esc(c.site||"—")}</b><br><span class="muted">${esc(c.isp||"")}${c.accountId?" · "+esc(c.accountId):""}</span>${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</td>
     <td>${esc(c.issueType||"Link down")}${c.notes?`<br><span class="muted">${esc(String(c.notes).slice(0,90))}${String(c.notes).length>90?"…":""}</span>`:""}</td>
     <td class="mono" style="white-space:nowrap">${esc(fmtDT(c.raisedAt))}</td>
@@ -2187,7 +2183,11 @@ async function openComplaint(id){
   renderMailFiles();
   $("mComp-ref").textContent=cmp.ticket;
   const zap=$("mComp-zapium");
-  if(zap){zap.value=cmp.zapiumTicketId||"";zap.readOnly=!canWrite();}
+  if(zap){
+    zap.value=cmp.zapiumTicketId||"";
+    zap.readOnly=!canWrite();
+    if(canWrite()&&state.draftComplaintId===cmp.id&&!cmp.zapiumTicketId)setTimeout(()=>zap.focus(),0);
+  }
   $("mComp-at").textContent=`Raised ${fmtDT(cmp.raisedAt)}${cmp.resolvedAt?" · Resolved "+fmtDT(cmp.resolvedAt):""} · Gmail auto-sync every 5 min`;
   $("mComp-logged").textContent=(cmp.gmailSyncedAt?"Mail trail synced "+fmtDT(cmp.gmailSyncedAt):"Mail trail: use ↻ Sync Gmail after ISP replies")
     +(mailOutboundReady()?" · "+(state.mail?.smtpConfigured?"Send: SMTP":"Send: Gmail draft"):" · Set up SMTP or Gmail in Settings");
@@ -2418,6 +2418,7 @@ async function saveZapiumTicket(id, value, input){
     const zap=$("mComp-zapium");
     if(zap&&state.complaintId===id&&zap!==input)zap.value=v;
     state.dataRev="";
+    if(state.tab==="complaints")renderComplaints();
     toast(v?"Zapium ticket saved":"Zapium ticket cleared","ok");
   }catch(e){
     if(input&&cmp)input.value=cmp.zapiumTicketId||"";
