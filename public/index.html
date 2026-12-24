@@ -329,18 +329,19 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .tablewrap.complaints .col-age,
 .tablewrap.complaints .col-who,
 .tablewrap.complaints .col-zap{white-space:nowrap}
-.tablewrap.complaints .col-num{
-  position:sticky;left:0;z-index:1;background:var(--surface);min-width:158px;
-  font-family:"IBM Plex Mono",monospace;font-weight:600;
-  box-shadow:1px 0 0 var(--line);
-}
-.tablewrap.complaints th.col-num{z-index:3}
+.tablewrap.complaints .col-num{font-family:"IBM Plex Mono",monospace;font-weight:600}
 .tablewrap.complaints .ticket-id{color:var(--accent)}
 .ticket-sub{display:block;margin-top:2px;font-weight:500;font-size:11px;color:var(--muted)}
+.tablewrap.complaints .col-site{
+  position:sticky;left:0;z-index:1;background:var(--surface);min-width:180px;
+  box-shadow:1px 0 0 var(--line);
+}
+.tablewrap.complaints th.col-site{z-index:3}
+.complaint-row:hover .col-site{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
 .site-code{font-weight:600}
 .site-sub{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11.5px;margin-top:2px}
-.complaint-row.is-open .col-num{box-shadow:inset 3px 0 0 var(--crit),1px 0 0 var(--line)}
-.complaint-row.is-done .col-num{box-shadow:inset 3px 0 0 var(--ok),1px 0 0 var(--line)}
+.complaint-row.is-open .col-site{box-shadow:inset 3px 0 0 var(--crit),1px 0 0 var(--line)}
+.complaint-row.is-done .col-site{box-shadow:inset 3px 0 0 var(--ok),1px 0 0 var(--line)}
 .col-act{text-align:right}
 .col-act .btn{white-space:nowrap}
 .tablewrap.circuits{max-height:calc(100vh - 250px);overflow:auto}
@@ -1810,7 +1811,7 @@ function renderComplaints(){
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
   body.innerHTML=`<div class="tablewrap complaints"><table>
     <thead><tr>
-      <th class="col-num">Number</th><th class="col-zap">Zapium</th><th>Site</th><th>Issue</th>
+      <th class="col-site">Site</th><th class="col-num">Number</th><th class="col-zap">Zapium</th><th>Issue</th>
       <th class="col-when">Opened</th><th class="col-who">Technician</th><th>State</th><th>Mail</th><th class="col-age">Age</th><th class="col-act"></th>
     </tr></thead>
     <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
@@ -1823,12 +1824,12 @@ function rowHTML(c){
   const stillDown=!resolved&&((circ?!!circ.downSince:false)||(va?!!va.downSince:false));
   const ispLine=[c.isp,c.accountId].filter(Boolean).join(" · ");
   return `<tr class="complaint-row ${resolved?"is-done":"is-open"}" onclick="openComplaint('${esc(c.id)}')">
-    <td class="col-num"><span class="ticket-id">${esc(c.ticket||"—")}</span>${c.mailTrackId?`<span class="ticket-sub">${esc(c.mailTrackId)}</span>`:""}</td>
-    <td class="col-zap mono">${c.zapiumTicketId?esc(c.zapiumTicketId):`<span class="muted">—</span>`}</td>
-    <td>
+    <td class="col-site">
       <div class="site-code">${esc(displaySiteCode(c.site)||c.site||"—")}${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</div>
       <div class="site-sub" title="${esc(ispLine)}">${esc(ispLine||"—")}</div>
     </td>
+    <td class="col-num"><span class="ticket-id">${esc(c.ticket||"—")}</span>${c.mailTrackId?`<span class="ticket-sub">${esc(c.mailTrackId)}</span>`:""}</td>
+    <td class="col-zap mono">${c.zapiumTicketId?esc(c.zapiumTicketId):`<span class="muted">—</span>`}</td>
     <td>${esc(c.issueType||"Link down")}</td>
     <td class="col-when">${esc(fmtDT(c.raisedAt))}</td>
     <td class="col-who">${c.raisedByName?esc(c.raisedByName):`<span class="muted">—</span>`}</td>
