@@ -76,7 +76,8 @@ function mapVendorAsset(r) {
 }
 function mapComplaint(r) {
   return r && {
-    id: r.id, circuitId: r.circuitId || null, vendorAssetId: r.vendorAssetId || null, ticket: r.ticket, mailTrackId: r.mailTrackId || null,
+    id: r.id, circuitId: r.circuitId || null, vendorAssetId: r.vendorAssetId || null, ticket: r.ticket,
+    zapiumTicketId: r.zapiumTicketId || '', mailTrackId: r.mailTrackId || null,
     mailCc: r.mailCc || '', site: r.site || '', isp: r.isp || '',
     accountId: r.accountId || '', issueType: r.issueType || 'Link down', notes: r.notes || '',
     raisedAt: iso(r.raisedAt), status: r.status, resolvedAt: iso(r.resolvedAt),
@@ -101,9 +102,10 @@ const ILL_LINK_FIELDS = ['site', 'address', 'siteEmail', 'smName', 'smPhone', 'i
   'notes', 'monitoringEnabled', 'downSince', 'alertSentAt', 'lastPingAt', 'lastPingOk', 'lastRttMs', 'lastPingError'];
 const VENDOR_FIELDS = ['name', 'supportEmail', 'supportPhone', 'escalationEmail', 'accountManager', 'portalUrl', 'notes'];
 const VENDOR_ASSET_FIELDS = ['vendorId', 'site', 'address', 'siteEmail', 'smName', 'smPhone', 'category', 'label', 'quantity', 'deviceBrand', 'deviceModel', 'deviceSerial', 'vendorRef', 'plan', 'bandwidthMbps', 'supportEmail', 'supportPhone', 'escalationEmail', 'notes', 'downSince', 'active'];
-const COMPLAINT_FIELDS = ['circuitId', 'vendorAssetId', 'ticket', 'mailTrackId', 'mailCc', 'site', 'isp', 'accountId', 'issueType', 'notes', 'raisedAt', 'status', 'resolvedAt', 'autoResolved', 'gmailThreadId', 'gmailSyncedAt', 'mailStatus', 'lastMailAt', 'lastMailSnippet', 'mailInboundCount', 'mailActivity'];
+const COMPLAINT_FIELDS = ['circuitId', 'vendorAssetId', 'ticket', 'zapiumTicketId', 'mailTrackId', 'mailCc', 'site', 'isp', 'accountId', 'issueType', 'notes', 'raisedAt', 'status', 'resolvedAt', 'autoResolved', 'gmailThreadId', 'gmailSyncedAt', 'mailStatus', 'lastMailAt', 'lastMailSnippet', 'mailInboundCount', 'mailActivity'];
 
 const COMPLAINT_CREATE_DEFAULTS = {
+  zapiumTicketId: '',
   mailCc: '',
   status: 'open',
   resolvedAt: null,
@@ -170,6 +172,7 @@ const store = {
       (SELECT IFNULL(DATE_FORMAT(MAX(resolvedAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
       (SELECT IFNULL(DATE_FORMAT(MAX(lastMailAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
       (SELECT IFNULL(DATE_FORMAT(MAX(gmailSyncedAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
+      (SELECT IFNULL(DATE_FORMAT(MAX(updatedAt), '%Y-%m-%d %H:%i:%s'), '') FROM complaints),
       (SELECT COUNT(*) FROM ill_links),
       (SELECT IFNULL(SUM(lastPingOk = 0), 0) FROM ill_links),
       (SELECT IFNULL(DATE_FORMAT(MAX(downSince), '%Y-%m-%d %H:%i:%s'), '') FROM ill_links),

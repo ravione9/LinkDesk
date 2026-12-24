@@ -747,6 +747,27 @@ test('complaints: raising and closing without mail discards the ticket', async (
   assert.equal((await store.getCircuit(circuit.id)).downSince, null);
 });
 
+test('complaints: zapium ticket id is stored internally and stays out of ISP mail', async () => {
+  const { app } = await setup();
+  const session = await login(app, 'op@test.com');
+  const viewer = await login(app, 'viewer@test.com');
+  const circuit = await newCircuit(app, session);
+  const raised = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
+  const id = raised.res.body.complaint.id;
+  assert.equal(raised.res.body.complaint.zapiumTicketId, '');
+  const denied = await call(app, 'PATCH', `/api/complaints/${id}`, { session: viewer, body: { zapiumTicketId: 'ZP-9' } });
+  assert.equal(denied.res.statusCode, 403);
+  const patch = await call(app, 'PATCH', `/api/complaints/${id}`, { session, body: { zapiumTicketId: ' ZP-1001 ' } });
+  assert.equal(patch.res.statusCode, 200);
+  assert.equal(patch.res.body.complaint.zapiumTicketId, 'ZP-1001');
+  const listed = await call(app, 'GET', '/api/complaints', { session });
+  assert.equal(listed.res.body.complaints.find((c) => c.id === id).zapiumTicketId, 'ZP-1001');
+  const def = await call(app, 'GET', `/api/mail/defaults/${id}?reply=0`, { session });
+  assert.equal(def.res.statusCode, 200);
+  assert.doesNotMatch(def.res.body.subject, /ZP-1001/);
+  assert.doesNotMatch(def.res.body.body, /ZP-1001|Zapium/);
+});
+
 test('complaints: admin can delete complaint and clears link down when last open', async () => {
   const { app, store } = await setup();
   const admin = await login(app, 'admin@test.com');

@@ -91,6 +91,7 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
     if (!existing) return res.status(404).json({ error: 'Complaint not found' });
     const patch = {};
     if (req.body?.notes !== undefined) patch.notes = String(req.body.notes).slice(0, 5000);
+    if (req.body?.zapiumTicketId !== undefined) patch.zapiumTicketId = String(req.body.zapiumTicketId).trim().slice(0, 80);
     if (req.body?.mailCc !== undefined) patch.mailCc = String(req.body.mailCc).slice(0, 4000);
     if (req.body?.issueType !== undefined) patch.issueType = String(req.body.issueType).slice(0, 80);
     if (req.body?.status !== undefined) {

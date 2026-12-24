@@ -216,6 +216,8 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .ticketline .ref{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:16px}
 .ticketline .at{color:var(--muted); font-size:12px}
 .ticketline .okflag{margin-left:auto; color:var(--ok); font-weight:600; font-size:12px}
+.zapium-lbl{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); font-weight:600}
+.zapium-in{width:132px; max-width:100%; font-family:"IBM Plex Mono",monospace; font-size:12px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:inherit}
 .mail{border:1px solid var(--line); border-radius:10px; overflow:hidden}
 .mail-h{padding:10px 12px; display:grid; gap:6px; background:var(--panel); border-bottom:1px solid var(--line)}
 .mail-h .row{display:grid; grid-template-columns:52px 1fr; gap:8px; font-size:12.5px; align-items:baseline}
@@ -458,7 +460,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
     <main id="view-complaints" hidden>
       <div class="pagehead">
         <div><h2>Complaint log</h2><p class="meta" id="complaintMeta">Live ticket register</p></div>
-        <div class="search" style="margin-left:0"><input id="qc" type="search" placeholder="Search ticket, site, ISP…" oninput="state.cq=this.value; renderComplaints()"></div>
+        <div class="search" style="margin-left:0"><input id="qc" type="search" placeholder="Search ticket, Zapium, site, ISP…" oninput="state.cq=this.value; renderComplaints()"></div>
       </div>
       <div class="filters" id="cFilters">
         <button class="btn sm" data-f="all" aria-pressed="true" onclick="setFilter('all')">All</button>
@@ -649,6 +651,7 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <div class="grow">
         <div class="ticketline" style="margin:0;background:transparent;border:0;padding:0">
           <span class="ref" id="mComp-ref">CMP-…</span>
+          <label class="zapium-lbl">Zapium<input id="mComp-zapium" class="zapium-in" placeholder="Internal ticket no" aria-label="Zapium ticket ID" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveZapiumTicket(state.complaintId, this.value, this)"></label>
         </div>
         <p class="psub" id="mComp-line" style="margin:6px 0 0"></p>
         <div id="drawer-badges" class="drawer-badges"></div>
@@ -1729,7 +1732,7 @@ function complaintFiltered(){
   if(q)list=list.filter(c=>{
     const code=storeCodeQuery(q);
     if(code)return displaySiteCode(c.site)===code;
-    const hay=(c.ticket+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
+    const hay=(c.ticket+" "+(c.zapiumTicketId||"")+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
     return hay.includes(q);
   });
   return list;
@@ -1765,12 +1768,14 @@ function renderMailLog(){
     </tr>`).join("")}</tbody></table></div>`;
 }
 function renderComplaints(){
+  const active=document.activeElement;
+  if(active&&active.classList&&active.classList.contains("zapium-in"))return;
   const body=$("complaintsBody");
   if(!state.complaints.length){body.innerHTML=`<div class="empty" style="padding:28px 24px"><h3>No complaints yet</h3><p>When a link goes down, hit <b>Report down</b> on its card — the ticket lands here with a reference number you can quote to the ISP.</p></div>`;return;}
   const list=complaintFiltered();
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
   body.innerHTML=`<div class="tablewrap"><table>
-    <thead><tr><th>Ticket</th><th>Site / ISP</th><th>Issue</th><th>Raised</th><th>Status</th><th>Gmail trail</th><th>Downtime</th><th></th></tr></thead>
+    <thead><tr><th>Ticket</th><th>Zapium ticket</th><th>Site / ISP</th><th>Issue</th><th>Raised</th><th>Status</th><th>Gmail trail</th><th>Downtime</th><th></th></tr></thead>
     <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
 }
 function rowHTML(c){
@@ -1781,6 +1786,9 @@ function rowHTML(c){
   const stillDown=!resolved&&((circ?!!circ.downSince:false)||(va?!!va.downSince:false));
   return `<tr class="complaint-row" onclick="openComplaint('${esc(c.id)}')">
     <td class="tn">${esc(c.ticket||"—")}${c.mailTrackId?`<br><span class="muted" style="font-size:11px">${esc(c.mailTrackId)}</span>`:""}</td>
+    <td onclick="event.stopPropagation()">${canWrite()
+      ?`<input class="zapium-in" value="${esc(c.zapiumTicketId||"")}" placeholder="Zapium ID" aria-label="Zapium ticket ID" onclick="event.stopPropagation()" onkeydown="event.stopPropagation();if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveZapiumTicket('${esc(c.id)}', this.value, this)">`
+      :esc(c.zapiumTicketId||"—")}</td>
     <td><b>${esc(c.site||"—")}</b><br><span class="muted">${esc(c.isp||"")}${c.accountId?" · "+esc(c.accountId):""}</span>${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</td>
     <td>${esc(c.issueType||"Link down")}${c.notes?`<br><span class="muted">${esc(String(c.notes).slice(0,90))}${String(c.notes).length>90?"…":""}</span>`:""}</td>
     <td class="mono" style="white-space:nowrap">${esc(fmtDT(c.raisedAt))}</td>
@@ -2178,6 +2186,8 @@ async function openComplaint(id){
   state.mailFiles=[];
   renderMailFiles();
   $("mComp-ref").textContent=cmp.ticket;
+  const zap=$("mComp-zapium");
+  if(zap){zap.value=cmp.zapiumTicketId||"";zap.readOnly=!canWrite();}
   $("mComp-at").textContent=`Raised ${fmtDT(cmp.raisedAt)}${cmp.resolvedAt?" · Resolved "+fmtDT(cmp.resolvedAt):""} · Gmail auto-sync every 5 min`;
   $("mComp-logged").textContent=(cmp.gmailSyncedAt?"Mail trail synced "+fmtDT(cmp.gmailSyncedAt):"Mail trail: use ↻ Sync Gmail after ISP replies")
     +(mailOutboundReady()?" · "+(state.mail?.smtpConfigured?"Send: SMTP":"Send: Gmail draft"):" · Set up SMTP or Gmail in Settings");
@@ -2396,6 +2406,23 @@ function copyEmail(){
   const text="To: "+e.to.join(", ")+"\n"+(e.cc.length?"Cc: "+e.cc.join(", ")+"\n":"")+"Subject: "+e.subject+"\n\n"+e.body;
   navigator.clipboard.writeText(text).then(()=>toast("Email text copied","ok"))
     .catch(()=>{const ta=$("mComp-body");ta.focus();ta.select();document.execCommand("copy");toast("Email text copied","ok");});
+}
+async function saveZapiumTicket(id, value, input){
+  if(!id||!canWrite())return;
+  const v=String(value||"").trim().slice(0,80);
+  const cmp=state.complaints.find(c=>c.id===id);
+  if(cmp&&(cmp.zapiumTicketId||"")===v)return;
+  try{
+    await api("/api/complaints/"+id,{method:"PATCH",body:{zapiumTicketId:v}});
+    if(cmp)cmp.zapiumTicketId=v;
+    const zap=$("mComp-zapium");
+    if(zap&&state.complaintId===id&&zap!==input)zap.value=v;
+    state.dataRev="";
+    toast(v?"Zapium ticket saved":"Zapium ticket cleared","ok");
+  }catch(e){
+    if(input&&cmp)input.value=cmp.zapiumTicketId||"";
+    toast("Could not save Zapium ticket: "+e.message,"err");
+  }
 }
 async function saveNote(){
   const v=$("mComp-note").value.trim();if(!state.complaintId)return;
@@ -2758,8 +2785,8 @@ async function deleteUser(id,email){
 /* ── CSV ── */
 function csvCell(v){v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function exportComplaintsCSV(){
-  const rows=[["ticket","track_id","raised_at","site","isp","account_id","issue","status","mail_status","resolved_at","notes"]];
-  complaintFiltered().forEach(c=>rows.push([c.ticket,c.mailTrackId||"",c.raisedAt,c.site,c.isp,c.accountId,c.issueType,c.status,c.mailStatus||"",c.resolvedAt||"",c.notes||""]));
+  const rows=[["ticket","zapium_ticket_id","track_id","raised_at","site","isp","account_id","issue","status","mail_status","resolved_at","notes"]];
+  complaintFiltered().forEach(c=>rows.push([c.ticket,c.zapiumTicketId||"",c.mailTrackId||"",c.raisedAt,c.site,c.isp,c.accountId,c.issueType,c.status,c.mailStatus||"",c.resolvedAt||"",c.notes||""]));
   downloadCsv(rows,"linkdesk-complaints-"+new Date().toISOString().slice(0,10)+".csv");
 }
 function downloadCircuitCsvTemplate(){
