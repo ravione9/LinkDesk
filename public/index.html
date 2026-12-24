@@ -216,8 +216,8 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .ticketline .ref{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:16px}
 .ticketline .at{color:var(--muted); font-size:12px}
 .ticketline .okflag{margin-left:auto; color:var(--ok); font-weight:600; font-size:12px}
-.zapium-lbl{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); font-weight:600}
-.zapium-in{width:132px; max-width:100%; font-family:"IBM Plex Mono",monospace; font-size:12px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:inherit}
+.zapium-lbl{display:block; font-size:12px; font-weight:600; margin-bottom:6px}
+.zapium-in{width:100%; font-family:"IBM Plex Mono",monospace; font-size:13px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:inherit}
 .mail{border:1px solid var(--line); border-radius:10px; overflow:hidden}
 .mail-h{padding:10px 12px; display:grid; gap:6px; background:var(--panel); border-bottom:1px solid var(--line)}
 .mail-h .row{display:grid; grid-template-columns:52px 1fr; gap:8px; font-size:12.5px; align-items:baseline}
@@ -651,7 +651,6 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <div class="grow">
         <div class="ticketline" style="margin:0;background:transparent;border:0;padding:0">
           <span class="ref" id="mComp-ref">CMP-…</span>
-          <label class="zapium-lbl">Zapium ticket<input id="mComp-zapium" class="zapium-in" placeholder="Enter when raising — not emailed" aria-label="Zapium ticket ID" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onblur="saveZapiumTicket(state.complaintId, this.value, this)"></label>
         </div>
         <p class="psub" id="mComp-line" style="margin:6px 0 0"></p>
         <div id="drawer-badges" class="drawer-badges"></div>
@@ -665,6 +664,14 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
       <summary style="cursor:pointer;font-weight:600;font-size:13px">Complaint details</summary>
       <div id="drawer-summary" style="margin-top:10px"></div>
     </details>
+    <div class="detail-card" id="drawer-zapium-wrap">
+      <label class="zapium-lbl" for="mComp-zapium">Zapium ticket ID</label>
+      <div class="noterow">
+        <input id="mComp-zapium" class="zapium-in" placeholder="Internal number — not emailed to the ISP" aria-label="Zapium ticket ID" onkeydown="if(event.key==='Enter'){event.preventDefault();saveZapiumTicket(state.complaintId, this.value, this);}">
+        <button class="btn sm" type="button" id="mComp-zapiumSave" onclick="saveZapiumTicket(state.complaintId, $('mComp-zapium').value, $('mComp-zapium'))">Save</button>
+      </div>
+      <p class="hint" style="margin:6px 0 0">Fill this after the complaint details. It stays on the ticket for internal tracking.</p>
+    </div>
     <div class="detail-card" id="drawer-activity">
       <div class="trail-h" style="margin-bottom:8px">
         <h4 style="margin:0">Conversation</h4>
@@ -2186,6 +2193,8 @@ async function openComplaint(id){
   if(zap){
     zap.value=cmp.zapiumTicketId||"";
     zap.readOnly=!canWrite();
+    const zapSave=$("mComp-zapiumSave");
+    if(zapSave)zapSave.hidden=!canWrite();
     if(canWrite()&&state.draftComplaintId===cmp.id&&!cmp.zapiumTicketId)setTimeout(()=>zap.focus(),0);
   }
   $("mComp-at").textContent=`Raised ${fmtDT(cmp.raisedAt)}${cmp.resolvedAt?" · Resolved "+fmtDT(cmp.resolvedAt):""} · Gmail auto-sync every 5 min`;
