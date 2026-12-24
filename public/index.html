@@ -314,7 +314,35 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
 .detail-grid .wide{grid-column:1/-1}
 .drawer-badges{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
 .complaint-row{cursor:pointer}
-.complaint-row:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.complaint-row:hover td{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.tablewrap.complaints{max-height:calc(100vh - 220px);overflow:auto}
+.tablewrap.complaints table{min-width:1040px}
+.tablewrap.complaints th{
+  position:sticky;top:0;z-index:2;background:var(--surface);
+  text-transform:none;letter-spacing:0;font-family:inherit;font-size:12px;color:var(--muted);font-weight:600;
+  box-shadow:inset 0 -1px 0 var(--line);
+}
+.tablewrap.complaints td{vertical-align:middle}
+.tablewrap.complaints .col-num,
+.tablewrap.complaints .col-act,
+.tablewrap.complaints .col-when,
+.tablewrap.complaints .col-age,
+.tablewrap.complaints .col-who,
+.tablewrap.complaints .col-zap{white-space:nowrap}
+.tablewrap.complaints .col-num{
+  position:sticky;left:0;z-index:1;background:var(--surface);min-width:158px;
+  font-family:"IBM Plex Mono",monospace;font-weight:600;
+  box-shadow:1px 0 0 var(--line);
+}
+.tablewrap.complaints th.col-num{z-index:3}
+.tablewrap.complaints .ticket-id{color:var(--accent)}
+.ticket-sub{display:block;margin-top:2px;font-weight:500;font-size:11px;color:var(--muted)}
+.site-code{font-weight:600}
+.site-sub{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11.5px;margin-top:2px}
+.complaint-row.is-open .col-num{box-shadow:inset 3px 0 0 var(--crit),1px 0 0 var(--line)}
+.complaint-row.is-done .col-num{box-shadow:inset 3px 0 0 var(--ok),1px 0 0 var(--line)}
+.col-act{text-align:right}
+.col-act .btn{white-space:nowrap}
 .tablewrap.circuits{max-height:calc(100vh - 250px);overflow:auto}
 .tablewrap.circuits th{text-transform:none;letter-spacing:0;font-family:inherit;font-size:12px;color:var(--fg);font-weight:600}
 .tablewrap.circuits td{vertical-align:middle}
@@ -1780,8 +1808,11 @@ function renderComplaints(){
   if(!state.complaints.length){body.innerHTML=`<div class="empty" style="padding:28px 24px"><h3>No complaints yet</h3><p>When a link goes down, hit <b>Report down</b> on its card — the ticket lands here with a reference number you can quote to the ISP.</p></div>`;return;}
   const list=complaintFiltered();
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
-  body.innerHTML=`<div class="tablewrap"><table>
-    <thead><tr><th>Ticket</th><th>Zapium ticket</th><th>Site / ISP</th><th>Issue</th><th>Raised</th><th>Technician</th><th>Status</th><th>Gmail trail</th><th>Downtime</th><th></th></tr></thead>
+  body.innerHTML=`<div class="tablewrap complaints"><table>
+    <thead><tr>
+      <th class="col-num">Number</th><th class="col-zap">Zapium</th><th>Site</th><th>Issue</th>
+      <th class="col-when">Opened</th><th class="col-who">Technician</th><th>State</th><th>Mail</th><th class="col-age">Age</th><th class="col-act"></th>
+    </tr></thead>
     <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
 }
 function rowHTML(c){
@@ -1790,18 +1821,21 @@ function rowHTML(c){
   const circ=c.circuitId?state.circuits.find(x=>x.id===c.circuitId):null;
   const va=c.vendorAssetId?state.vendorAssets.find(x=>x.id===c.vendorAssetId):null;
   const stillDown=!resolved&&((circ?!!circ.downSince:false)||(va?!!va.downSince:false));
-  return `<tr class="complaint-row" onclick="openComplaint('${esc(c.id)}')">
-    <td class="tn">${esc(c.ticket||"—")}${c.mailTrackId?`<br><span class="muted" style="font-size:11px">${esc(c.mailTrackId)}</span>`:""}</td>
-    <td class="mono">${c.zapiumTicketId?esc(c.zapiumTicketId):`<span class="muted">—</span>`}</td>
-    <td><b>${esc(c.site||"—")}</b><br><span class="muted">${esc(c.isp||"")}${c.accountId?" · "+esc(c.accountId):""}</span>${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</td>
-    <td>${esc(c.issueType||"Link down")}${c.notes?`<br><span class="muted">${esc(String(c.notes).slice(0,90))}${String(c.notes).length>90?"…":""}</span>`:""}</td>
-    <td class="mono" style="white-space:nowrap">${esc(fmtDT(c.raisedAt))}</td>
-    <td>${c.raisedByName?esc(c.raisedByName):`<span class="muted">—</span>`}</td>
-    <td>${resolved?`<span class="tag ok">resolved</span>`:`<span class="tag crit">open</span>`}</td>
-    <td>${mailBadge(c)}${c.lastMailSnippet?`<br><span class="muted" style="font-size:11px;max-width:220px;display:inline-block">${esc(String(c.lastMailSnippet).slice(0,72))}${String(c.lastMailSnippet).length>72?"…":""}</span>`:""}</td>
-    <td style="white-space:nowrap">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>${stillDown?"":" <span style='color:var(--ok)'>(link back)</span>"}`}</td>
-    <td style="white-space:nowrap;text-align:right">
-      <button class="btn sm ghost" onclick="event.stopPropagation();openComplaint('${esc(c.id)}')">Open</button>
+  const ispLine=[c.isp,c.accountId].filter(Boolean).join(" · ");
+  return `<tr class="complaint-row ${resolved?"is-done":"is-open"}" onclick="openComplaint('${esc(c.id)}')">
+    <td class="col-num"><span class="ticket-id">${esc(c.ticket||"—")}</span>${c.mailTrackId?`<span class="ticket-sub">${esc(c.mailTrackId)}</span>`:""}</td>
+    <td class="col-zap mono">${c.zapiumTicketId?esc(c.zapiumTicketId):`<span class="muted">—</span>`}</td>
+    <td>
+      <div class="site-code">${esc(displaySiteCode(c.site)||c.site||"—")}${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</div>
+      <div class="site-sub" title="${esc(ispLine)}">${esc(ispLine||"—")}</div>
+    </td>
+    <td>${esc(c.issueType||"Link down")}</td>
+    <td class="col-when">${esc(fmtDT(c.raisedAt))}</td>
+    <td class="col-who">${c.raisedByName?esc(c.raisedByName):`<span class="muted">—</span>`}</td>
+    <td>${resolved?`<span class="tag ok">Resolved</span>`:`<span class="tag crit">Open</span>`}</td>
+    <td>${mailBadge(c)}</td>
+    <td class="col-age">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>${stillDown?"":` <span class="tag ok">Up</span>`}`}</td>
+    <td class="col-act">
       ${canWrite()&&!resolved?`<button class="btn sm okline" onclick="event.stopPropagation();resolveComplaint('${esc(c.id)}')">Resolve</button>`:""}
       ${isAdmin()?`<button class="btn sm crit ghost" onclick="event.stopPropagation();deleteComplaint('${esc(c.id)}')">Delete</button>`:""}
     </td>
