@@ -925,6 +925,7 @@ function renderDrawerSummary(cmp,c,a){
       ${detailCell("Issue",cmp.issueType||"Link down")}
       ${detailCell("Status",open?"Open":"Resolved")}
       ${detailCell("Raised",fmtDT(cmp.raisedAt))}
+      ${detailCell("Technician",cmp.raisedByName)}
       ${detailCell(open?"Open for":"Resolution time",durText)}
       ${detailCell("Track ID",cmp.mailTrackId)}
       ${detailCell("Mail",String(cmp.mailStatus||"none").replace(/_/g," "))}
@@ -1739,7 +1740,7 @@ function complaintFiltered(){
   if(q)list=list.filter(c=>{
     const code=storeCodeQuery(q);
     if(code)return displaySiteCode(c.site)===code;
-    const hay=(c.ticket+" "+(c.zapiumTicketId||"")+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
+    const hay=(c.ticket+" "+(c.zapiumTicketId||"")+" "+(c.raisedByName||"")+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
     return hay.includes(q);
   });
   return list;
@@ -1780,7 +1781,7 @@ function renderComplaints(){
   const list=complaintFiltered();
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
   body.innerHTML=`<div class="tablewrap"><table>
-    <thead><tr><th>Ticket</th><th>Zapium ticket</th><th>Site / ISP</th><th>Issue</th><th>Raised</th><th>Status</th><th>Gmail trail</th><th>Downtime</th><th></th></tr></thead>
+    <thead><tr><th>Ticket</th><th>Zapium ticket</th><th>Site / ISP</th><th>Issue</th><th>Raised</th><th>Technician</th><th>Status</th><th>Gmail trail</th><th>Downtime</th><th></th></tr></thead>
     <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
 }
 function rowHTML(c){
@@ -1795,6 +1796,7 @@ function rowHTML(c){
     <td><b>${esc(c.site||"—")}</b><br><span class="muted">${esc(c.isp||"")}${c.accountId?" · "+esc(c.accountId):""}</span>${c.vendorAssetId?` <span class="tag">3rd party</span>`:""}</td>
     <td>${esc(c.issueType||"Link down")}${c.notes?`<br><span class="muted">${esc(String(c.notes).slice(0,90))}${String(c.notes).length>90?"…":""}</span>`:""}</td>
     <td class="mono" style="white-space:nowrap">${esc(fmtDT(c.raisedAt))}</td>
+    <td>${c.raisedByName?esc(c.raisedByName):`<span class="muted">—</span>`}</td>
     <td>${resolved?`<span class="tag ok">resolved</span>`:`<span class="tag crit">open</span>`}</td>
     <td>${mailBadge(c)}${c.lastMailSnippet?`<br><span class="muted" style="font-size:11px;max-width:220px;display:inline-block">${esc(String(c.lastMailSnippet).slice(0,72))}${String(c.lastMailSnippet).length>72?"…":""}</span>`:""}</td>
     <td style="white-space:nowrap">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>${stillDown?"":" <span style='color:var(--ok)'>(link back)</span>"}`}</td>
@@ -2795,8 +2797,8 @@ async function deleteUser(id,email){
 /* ── CSV ── */
 function csvCell(v){v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function exportComplaintsCSV(){
-  const rows=[["ticket","zapium_ticket_id","track_id","raised_at","site","isp","account_id","issue","status","mail_status","resolved_at","notes"]];
-  complaintFiltered().forEach(c=>rows.push([c.ticket,c.zapiumTicketId||"",c.mailTrackId||"",c.raisedAt,c.site,c.isp,c.accountId,c.issueType,c.status,c.mailStatus||"",c.resolvedAt||"",c.notes||""]));
+  const rows=[["ticket","zapium_ticket_id","track_id","raised_at","technician","site","isp","account_id","issue","status","mail_status","resolved_at","notes"]];
+  complaintFiltered().forEach(c=>rows.push([c.ticket,c.zapiumTicketId||"",c.mailTrackId||"",c.raisedAt,c.raisedByName||"",c.site,c.isp,c.accountId,c.issueType,c.status,c.mailStatus||"",c.resolvedAt||"",c.notes||""]));
   downloadCsv(rows,"linkdesk-complaints-"+new Date().toISOString().slice(0,10)+".csv");
 }
 function downloadCircuitCsvTemplate(){

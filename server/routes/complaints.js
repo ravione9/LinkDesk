@@ -7,6 +7,12 @@ function ticketFor(dateKey, seq) {
   return `CMP-${dateKey}-${String(seq).padStart(2, '0')}`;
 }
 
+function raisedByName(user) {
+  const name = String(user?.name || '').trim();
+  if (name) return name.slice(0, 190);
+  return String(user?.email || '').trim().slice(0, 190);
+}
+
 module.exports = function mountComplaints(app, store, { requireUser, canWrite, requireRole }) {
   app.get('/api/complaints', requireUser, async (req, res) => {
     res.json({ complaints: await store.listComplaints() });
@@ -44,6 +50,7 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
         isp: asset.vendorName || 'Vendor',
         accountId: asset.vendorRef || '',
         issueType: issue,
+        raisedByName: raisedByName(req.user),
         notes: String(notes || '').slice(0, 5000),
         raisedAt: now,
         status: 'open',
@@ -73,6 +80,7 @@ module.exports = function mountComplaints(app, store, { requireUser, canWrite, r
       isp: circuit.isp,
       accountId: circuit.accountId || '',
       issueType: issue,
+      raisedByName: raisedByName(req.user),
       notes: String(notes || '').slice(0, 5000),
       raisedAt: now,
       status: 'open',

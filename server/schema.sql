@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS complaints (
   isp            VARCHAR(190) DEFAULT '',
   accountId      VARCHAR(120) DEFAULT '',
   issueType      VARCHAR(80) DEFAULT 'Link down',
+  raisedByName   VARCHAR(190) DEFAULT '',
   notes          TEXT,
   raisedAt       DATETIME NOT NULL,
   status         ENUM('open','resolved') NOT NULL DEFAULT 'open',

@@ -138,7 +138,7 @@ function makeStore() {
     async createComplaint(c) {
       const complaint = {
         resolvedAt: null, autoResolved: 0, gmailThreadId: null, gmailSyncedAt: null,
-        zapiumTicketId: '', mailTrackId: null, mailCc: '',
+        zapiumTicketId: '', raisedByName: '', mailTrackId: null, mailCc: '',
         mailStatus: 'none', lastMailAt: null, lastMailSnippet: '', mailInboundCount: 0, mailActivity: '',
         ...c
       };

@@ -715,6 +715,7 @@ test('complaints: raising Link down creates ticket and marks circuit down', asyn
   const first = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Link down' } });
   assert.equal(first.res.statusCode, 201);
   assert.match(first.res.body.complaint.ticket, /^CMP-\d{8}-01$/);
+  assert.equal(first.res.body.complaint.raisedByName, 'Op');
   const second = await call(app, 'POST', '/api/complaints', { session, body: { circuitId: circuit.id, issueType: 'Slow speed' } });
   assert.match(second.res.body.complaint.ticket, /^CMP-\d{8}-02$/);
   const updated = await store.getCircuit(circuit.id);

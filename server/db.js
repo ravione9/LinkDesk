@@ -86,6 +86,7 @@ async function migrateSchema() {
     `ALTER TABLE complaint_messages MODIFY toAddr TEXT`,
     `ALTER TABLE complaint_messages ADD COLUMN ccAddr TEXT`,
     `ALTER TABLE complaints ADD COLUMN zapiumTicketId VARCHAR(80) DEFAULT ''`,
+    `ALTER TABLE complaints ADD COLUMN raisedByName VARCHAR(190) DEFAULT ''`,
     `ALTER TABLE complaints ADD COLUMN updatedAt DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`,
     `ALTER TABLE circuits ADD COLUMN lineId VARCHAR(120) DEFAULT ''`,
     `ALTER TABLE circuits ADD COLUMN remark VARCHAR(2000) DEFAULT ''`,
