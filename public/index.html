@@ -325,6 +325,8 @@ td .tn{font-family:"IBM Plex Mono",monospace; font-weight:600; white-space:nowra
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;padding:7px 8px;
 }
 .tablewrap.complaints .col-num{font-family:"IBM Plex Mono",monospace;font-weight:600;color:var(--accent)}
+.tablewrap.complaints .col-act{text-align:right;overflow:visible}
+.tablewrap.complaints .col-act .btn{padding:4px 8px}
 .tablewrap.complaints .tag{margin-left:0}
 .complaint-row.is-open td:first-child{box-shadow:inset 3px 0 0 var(--crit)}
 .complaint-row.is-done td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
@@ -1795,12 +1797,12 @@ function renderComplaints(){
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
   body.innerHTML=`<div class="tablewrap complaints"><table>
     <colgroup>
-      <col style="width:22%"><col style="width:15%"><col style="width:8%"><col style="width:10%">
-      <col style="width:13%"><col style="width:12%"><col style="width:7%"><col style="width:8%"><col style="width:5%">
+      <col style="width:16%"><col style="width:14%"><col style="width:7%"><col style="width:9%">
+      <col style="width:12%"><col style="width:11%"><col style="width:7%"><col style="width:8%"><col style="width:5%"><col style="width:11%">
     </colgroup>
     <thead><tr>
       <th>Site</th><th>Number</th><th>Zapium</th><th>Issue</th>
-      <th>Opened</th><th>Technician</th><th>State</th><th>Mail</th><th>Age</th>
+      <th>Opened</th><th>Technician</th><th>State</th><th>Mail</th><th>Age</th><th></th>
     </tr></thead>
     <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
 }
@@ -1829,6 +1831,10 @@ function rowHTML(c){
     <td>${resolved?`<span class="tag ok">Resolved</span>`:`<span class="tag crit">Open</span>`}</td>
     <td title="${esc(c.lastMailSnippet||mail)}"><span class="${mailClass}">${esc(mail)}</span></td>
     <td title="${esc(age)}">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>`}</td>
+    <td class="col-act">
+      ${canWrite()&&!resolved?`<button class="btn sm okline" onclick="event.stopPropagation();resolveComplaint('${esc(c.id)}')">Resolve</button>`:""}
+      ${isAdmin()?`<button class="btn sm crit ghost" onclick="event.stopPropagation();deleteComplaint('${esc(c.id)}')">Delete</button>`:""}
+    </td>
   </tr>`;
 }
 
