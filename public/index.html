@@ -1755,7 +1755,7 @@ function complaintFiltered(){
   if(q)list=list.filter(c=>{
     const code=storeCodeQuery(q);
     if(code)return displaySiteCode(c.site)===code;
-    const hay=(c.ticket+" "+(c.zapiumTicketId||"")+" "+(c.raisedByName||"")+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
+    const hay=(c.ticket+" "+(c.zapiumTicketId||"")+" "+(c.raisedByName||"")+" "+(c.lastMailSnippet||"")+" "+c.site+" "+c.isp+" "+c.accountId+" "+c.issueType).toLowerCase();
     return hay.includes(q);
   });
   return list;
@@ -1797,12 +1797,12 @@ function renderComplaints(){
   if(!list.length){body.innerHTML=`<div class="empty" style="padding:24px"><h3>Nothing in “${esc(state.filter)}”</h3></div>`;return;}
   body.innerHTML=`<div class="tablewrap complaints"><table>
     <colgroup>
-      <col style="width:16%"><col style="width:14%"><col style="width:7%"><col style="width:9%">
-      <col style="width:12%"><col style="width:11%"><col style="width:7%"><col style="width:8%"><col style="width:5%"><col style="width:11%">
+      <col style="width:13%"><col style="width:12%"><col style="width:6%"><col style="width:8%">
+      <col style="width:10%"><col style="width:9%"><col style="width:6%"><col style="width:7%"><col style="width:16%"><col style="width:5%"><col style="width:8%">
     </colgroup>
     <thead><tr>
       <th>Site</th><th>Number</th><th>Zapium</th><th>Issue</th>
-      <th>Opened</th><th>Technician</th><th>State</th><th>Mail</th><th>Age</th><th></th>
+      <th>Opened</th><th>Technician</th><th>State</th><th>Mail</th><th>Last reply</th><th>Age</th><th></th>
     </tr></thead>
     <tbody>${list.map(rowHTML).join("")}</tbody></table></div>`;
 }
@@ -1821,6 +1821,8 @@ function rowHTML(c){
   const age=resolved?(dl||"—"):since(c.raisedAt)+(stillDown?"":" · up");
   const mail=c.mailStatus==="isp_replied"?"ISP replied":c.mailStatus==="awaiting_isp"?"Awaiting ISP":c.gmailSyncedAt?"No thread":"—";
   const mailClass=c.mailStatus==="isp_replied"?"tag ok":c.mailStatus==="awaiting_isp"?"tag warn":"muted";
+  const reply=String(c.lastMailSnippet||"").replace(/\s+/g," ").trim();
+  const replyTitle=reply?(c.lastMailAt?fmtDT(c.lastMailAt)+" — ":"")+reply:"";
   return `<tr class="complaint-row ${resolved?"is-done":"is-open"}" onclick="openComplaint('${esc(c.id)}')">
     <td title="${esc(siteTitle)}"><b>${esc(code)}</b>${ispLine?` <span class="muted">${esc(ispLine)}</span>`:""}</td>
     <td class="col-num" title="${esc([c.ticket,c.mailTrackId].filter(Boolean).join(" · "))}">${esc(c.ticket||"—")}</td>
@@ -1830,6 +1832,7 @@ function rowHTML(c){
     <td title="${esc(c.raisedByName||"")}">${c.raisedByName?esc(c.raisedByName):`<span class="muted">—</span>`}</td>
     <td>${resolved?`<span class="tag ok">Resolved</span>`:`<span class="tag crit">Open</span>`}</td>
     <td title="${esc(c.lastMailSnippet||mail)}"><span class="${mailClass}">${esc(mail)}</span></td>
+    <td title="${esc(replyTitle)}">${reply?esc(reply):`<span class="muted">—</span>`}</td>
     <td title="${esc(age)}">${resolved?esc(dl||"—"):`<span data-dur="${esc(c.raisedAt)}">${esc(since(c.raisedAt))}</span>`}</td>
     <td class="col-act">
       ${canWrite()&&!resolved?`<button class="btn sm okline" onclick="event.stopPropagation();resolveComplaint('${esc(c.id)}')">Resolve</button>`:""}
